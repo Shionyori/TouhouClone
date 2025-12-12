@@ -1,11 +1,17 @@
 #include "Bullet.h"
 
-Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity) {
+Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy) 
+: mIsEnemy(isEnemy)
+{
     setPosition(position);
     setVelocity(velocity);
     
     mShape.setRadius(5.f);
-    mShape.setFillColor(sf::Color::Yellow);
+    if (mIsEnemy) {
+        mShape.setFillColor(sf::Color::Red);
+    } else {
+        mShape.setFillColor(sf::Color::Yellow);
+    }
     mShape.setOrigin(5.f, 5.f); // Center origin
     mShape.setPosition(position);
 }
@@ -25,4 +31,8 @@ void Bullet::update(sf::Time deltaTime) {
 
 void Bullet::draw(sf::RenderWindow& window) const {
     window.draw(mShape);
+}
+
+sf::FloatRect Bullet::getBounds() const {
+    return mShape.getGlobalBounds();
 }

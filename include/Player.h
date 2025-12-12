@@ -10,8 +10,22 @@ public:
     void setFocused(bool focused);
     bool isFocused() const;
 
+    int getLives() const;
+    void setLives(int lives);
+    int getBombs() const;
+    void setBombs(int bombs);
+
+    sf::FloatRect getHitboxBounds() const;
+    void reset(float x, float y);
+
+    // Hiding Entity::setPosition to update local shapes
+    void setPosition(float x, float y);
+    void setPosition(sf::Vector2f position);
+
 private:
     sf::RectangleShape mShape;
     sf::CircleShape mHitbox;
     bool mIsFocused;
+    int mLives;
+    int mBombs;
 };

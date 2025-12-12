@@ -4,6 +4,7 @@
 #include <memory>
 #include "Player.h"
 #include "Bullet.h"
+#include "Enemy.h"
 
 class Game {
 public:
@@ -15,14 +16,39 @@ private:
     void update(sf::Time deltaTime);
     void render();
     void handleInput();
+    void spawnEnemies(sf::Time deltaTime);
+    void checkCollisions();
+    void updateStatistics(sf::Time deltaTime);
+    void resetGame();
 
     sf::RenderWindow mWindow;
     std::unique_ptr<Player> mPlayer;
     std::vector<Bullet> mBullets;
+    std::vector<std::unique_ptr<Enemy>> mEnemies;
     
+    // UI Elements
+    sf::Font mFont;
+    sf::Text mScoreText;
+    sf::Text mLivesText;
+    sf::Text mBombsText;
+    sf::Text mGameOverText;
+    sf::RectangleShape mSidebarBackground;
+    sf::View mGameView;
+    sf::View mUiView;
+
+    // Game State
+    int mScore;
+    bool mIsGameOver;
+
     // 简单的生成子弹计时器
     sf::Time mFireTimer;
+    sf::Time mSpawnTimer;
     
     static const float PlayerSpeed;
     static const sf::Time TimePerFrame;
+    
+    // Constants for layout
+    static const float GameWidth;
+    static const float GameHeight;
+    static const float UiWidth;
 };
