@@ -44,14 +44,20 @@ void Game::processEvents() {
 
 void Game::handleInput() {
     sf::Vector2f movement(0.f, 0.f);
+    
+    bool isFocused = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift);
+    mPlayer->setFocused(isFocused);
+    
+    float currentSpeed = isFocused ? PlayerSpeed / 2.f : PlayerSpeed;
+
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up))
-        movement.y -= PlayerSpeed;
+        movement.y -= currentSpeed;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down))
-        movement.y += PlayerSpeed;
+        movement.y += currentSpeed;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left))
-        movement.x -= PlayerSpeed;
+        movement.x -= currentSpeed;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right))
-        movement.x += PlayerSpeed;
+        movement.x += currentSpeed;
 
     mPlayer->setVelocity(movement);
 
