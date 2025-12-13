@@ -4,6 +4,7 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int d
 : mIsEnemy(isEnemy)
 , mDamage(damage)
 , mIsActive(true)
+, mHitboxRadius(2.f) // Smaller hitbox radius
 {
     setPosition(position);
     setVelocity(velocity);
@@ -21,11 +22,7 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int d
 }
 
 void Bullet::update(sf::Time deltaTime) {
-    // Call base update to move logic (but base moves mSprite, so we need to move mShape too or instead)
-    // Since Entity::update moves mSprite based on velocity, we can just do the same here manually
-    // or update Entity to use a virtual move?
-    
-    // Let's just do manual movement here for simplicity since we are ignoring mSprite
+    // Move the bullet according to its velocity
     sf::Vector2f offset = getVelocity() * deltaTime.asSeconds();
     mShape.move(offset);
     
@@ -38,7 +35,9 @@ void Bullet::draw(sf::RenderWindow& window) const {
 }
 
 sf::FloatRect Bullet::getBounds() const {
-    return mShape.getGlobalBounds();
+    // Return a smaller bounding box for collision detection
+    sf::Vector2f pos = getPosition();
+    return sf::FloatRect(pos.x - mHitboxRadius, pos.y - mHitboxRadius, mHitboxRadius * 2.f, mHitboxRadius * 2.f);
 }
 
 void Bullet::setPosition(float x, float y) {

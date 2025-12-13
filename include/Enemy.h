@@ -8,7 +8,8 @@ public:
     enum Type {
         Basic,
         Fast,
-        Tank
+        Tank,
+        Elite
     };
 
     Enemy(Type type, float x, float y);
@@ -21,6 +22,7 @@ public:
     bool isDestroyed() const;
     void takeDamage(int damage);
     sf::FloatRect getBounds() const; // Returns hitbox bounds
+    Type getType() const { return mType; }
 
 private:
     Type mType;
@@ -41,4 +43,5 @@ private:
     State mState;
     sf::Time mStateTimer;
     bool mHasAttacked;
+    float mSpiralAngle; // For Elite enemy pattern
 };

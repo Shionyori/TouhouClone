@@ -5,7 +5,9 @@ class Item : public Entity {
 public:
     enum Type {
         Power,
-        Score // Future proofing
+        Score,
+        Spell,
+        Health
     };
 
     Item(Type type, float x, float y);

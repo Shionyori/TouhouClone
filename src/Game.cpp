@@ -325,9 +325,15 @@ void Game::spawnEnemies(sf::Time deltaTime) {
         // Random X position
         float x = static_cast<float>(rand() % static_cast<int>(GameWidth - 40) + 20);
         
-        // Random type
-        int type = rand() % 3;
-        mEnemies.push_back(std::make_unique<Enemy>(static_cast<Enemy::Type>(type), x, -50.f));
+        // Random type with weights
+        int r = rand() % 20;
+        Enemy::Type type;
+        if (r == 0) type = Enemy::Elite;      // 5% chance
+        else if (r < 5) type = Enemy::Tank;   // 20% chance
+        else if (r < 10) type = Enemy::Fast;  // 25% chance
+        else type = Enemy::Basic;             // 50% chance
+
+        mEnemies.push_back(std::make_unique<Enemy>(type, x, -50.f));
     }
 }
 
@@ -374,13 +380,35 @@ void Game::checkCollisions() {
                 bullet.destroy();
                 
                 if (enemy->isDestroyed()) {
-                    mScore += 100;
-                    // Drop Item (Randomly Power or Score)
-                    if (rand() % 2 == 0) {
-                        mItems.push_back(std::make_unique<Item>(Item::Power, enemy->getPosition().x, enemy->getPosition().y));
-                    } else {
-                        mItems.push_back(std::make_unique<Item>(Item::Score, enemy->getPosition().x, enemy->getPosition().y));
+                    mScore += 100 * (enemy->getType() + 1);
+                    
+                    int powerDrops = 0;
+                    int scoreDrops = 0;
+                    bool dropSpell = false;
+                    bool dropHealth = false;
+
+                    switch (enemy->getType()) {
+                        case Enemy::Basic: powerDrops = 1; scoreDrops = 1; break;
+                        case Enemy::Fast:  powerDrops = 2; scoreDrops = 3; break;
+                        case Enemy::Tank:  powerDrops = 5; scoreDrops = 5; break;
+                        case Enemy::Elite: 
+                            powerDrops = 10; scoreDrops = 10; 
+                            dropSpell = true; 
+                            if (rand() % 5 == 0) dropHealth = true; 
+                            break;
                     }
+
+                    auto spawnItem = [&](Item::Type type) {
+                        float offsetX = static_cast<float>(rand() % 41 - 20);
+                        float offsetY = static_cast<float>(rand() % 41 - 20);
+                        mItems.push_back(std::make_unique<Item>(type, enemy->getPosition().x + offsetX, enemy->getPosition().y + offsetY));
+                    };
+
+                    for (int i = 0; i < powerDrops; ++i) spawnItem(Item::Power);
+                    for (int i = 0; i < scoreDrops; ++i) spawnItem(Item::Score);
+                    if (dropSpell) spawnItem(Item::Spell);
+                    if (dropHealth) spawnItem(Item::Health);
+
                     break; // Enemy destroyed, stop checking other bullets for this enemy
                 }
             }
@@ -434,13 +462,34 @@ void Game::checkCollisions() {
                 enemy->takeDamage(5); // Damage per frame
                 
                 if (enemy->isDestroyed()) {
-                    mScore += 100;
-                    // Drop Item (Randomly Power or Score)
-                    if (rand() % 2 == 0) {
-                        mItems.push_back(std::make_unique<Item>(Item::Power, enemy->getPosition().x, enemy->getPosition().y));
-                    } else {
-                        mItems.push_back(std::make_unique<Item>(Item::Score, enemy->getPosition().x, enemy->getPosition().y));
+                    mScore += 100 * (enemy->getType() + 1);
+                    
+                    int powerDrops = 0;
+                    int scoreDrops = 0;
+                    bool dropSpell = false;
+                    bool dropHealth = false;
+
+                    switch (enemy->getType()) {
+                        case Enemy::Basic: powerDrops = 1; scoreDrops = 1; break;
+                        case Enemy::Fast:  powerDrops = 2; scoreDrops = 3; break;
+                        case Enemy::Tank:  powerDrops = 5; scoreDrops = 5; break;
+                        case Enemy::Elite: 
+                            powerDrops = 10; scoreDrops = 10; 
+                            dropSpell = true; 
+                            if (rand() % 5 == 0) dropHealth = true; 
+                            break;
                     }
+
+                    auto spawnItem = [&](Item::Type type) {
+                        float offsetX = static_cast<float>(rand() % 41 - 20);
+                        float offsetY = static_cast<float>(rand() % 41 - 20);
+                        mItems.push_back(std::make_unique<Item>(type, enemy->getPosition().x + offsetX, enemy->getPosition().y + offsetY));
+                    };
+
+                    for (int i = 0; i < powerDrops; ++i) spawnItem(Item::Power);
+                    for (int i = 0; i < scoreDrops; ++i) spawnItem(Item::Score);
+                    if (dropSpell) spawnItem(Item::Spell);
+                    if (dropHealth) spawnItem(Item::Health);
                 }
             }
         }
@@ -464,6 +513,10 @@ void Game::checkCollisions() {
                 mPlayer->increasePower(0.05f); // Increase power by 0.05
             } else if (item->getType() == Item::Score) {
                 mScore += 100; // Increase score by 100
+            } else if (item->getType() == Item::Spell) {
+                mPlayer->setSpells(mPlayer->getSpells() + 1);
+            } else if (item->getType() == Item::Health) {
+                mPlayer->setLives(mPlayer->getLives() + 1);
             }
             // Move item off screen to remove it
             item->setPosition(-1000.f, -1000.f);

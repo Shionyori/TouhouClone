@@ -11,8 +11,12 @@ Item::Item(Type type, float x, float y)
 
     if (type == Power) {
         mShape.setFillColor(sf::Color::Red); // P points are usually red squares in Touhou
-    } else {
+    } else if (type == Score) {
         mShape.setFillColor(sf::Color::Green); // Score items as green squares
+    } else if (type == Spell) {
+        mShape.setFillColor(sf::Color::Blue); // Spell items as blue
+    } else if (type == Health) {
+        mShape.setFillColor(sf::Color::Magenta); // Health items as magenta
     }
 
     // Items fall down slowly

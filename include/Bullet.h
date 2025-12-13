@@ -20,6 +20,7 @@ public:
 
 private:
     sf::CircleShape mShape;
+    float mHitboxRadius;
     bool mIsEnemy;
     int mDamage;
     bool mIsActive;

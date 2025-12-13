@@ -9,6 +9,7 @@ Enemy::Enemy(Type type, float x, float y)
 , mState(Entering)
 , mStateTimer(sf::Time::Zero)
 , mHasAttacked(false)
+, mSpiralAngle(0.f)
 {
     setPosition(x, y);
     
@@ -38,6 +39,14 @@ Enemy::Enemy(Type type, float x, float y)
         mShape.setOrigin(20.f, 20.f);
         mHitbox.setRadius(25.f); // Larger hitbox for tank (50px diameter vs 40px visual)
         mHitbox.setOrigin(25.f, 25.f);
+    } else if (type == Elite) {
+        mHitpoints = 100;
+        setVelocity(0.f, 150.f); // Fast entry
+        mShape.setFillColor(sf::Color::Yellow);
+        mShape.setSize(sf::Vector2f(30.f, 30.f));
+        mShape.setOrigin(15.f, 15.f);
+        mHitbox.setRadius(20.f);
+        mHitbox.setOrigin(20.f, 20.f);
     }
 }
 
@@ -59,6 +68,20 @@ void Enemy::update(sf::Time deltaTime) {
             }
         } else if (mState == Leaving) {
             // Just moving down
+        }
+    } else if (mType == Elite) {
+        if (mState == Entering) {
+            if (getPosition().y > 150.f) {
+                mState = Hovering;
+                setVelocity(0.f, 0.f);
+                mStateTimer = sf::Time::Zero;
+            }
+        } else if (mState == Hovering) {
+            mStateTimer += deltaTime;
+            if (mStateTimer > sf::seconds(8.0f)) { // Stay for 8 seconds
+                mState = Leaving;
+                setVelocity(0.f, 100.f);
+            }
         }
     }
 
@@ -85,6 +108,30 @@ sf::FloatRect Enemy::getBounds() const {
 
 void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
     mFireTimer += deltaTime;
+
+    if (mType == Elite) {
+        if (mState == Hovering) {
+            // Fire every 0.05 seconds (very fast stream)
+            if (mFireTimer >= sf::seconds(0.05f)) {
+                mFireTimer = sf::Time::Zero;
+                
+                // Rotating geometric curve (Spiral)
+                int ways = 4; 
+                float speed = 180.f;
+                
+                for (int i = 0; i < ways; ++i) {
+                    float angleDeg = mSpiralAngle + (360.f / ways) * i;
+                    float rad = angleDeg * 3.14159265f / 180.f;
+                    sf::Vector2f velocity(std::cos(rad) * speed, std::sin(rad) * speed);
+                    bullets.emplace_back(getPosition(), velocity, true, 1);
+                }
+                
+                mSpiralAngle += 8.f; // Rotation speed
+                if (mSpiralAngle >= 360.f) mSpiralAngle -= 360.f;
+            }
+        }
+        return; // Elite uses custom shooting logic
+    }
 
     sf::Time waveInterval;
     sf::Time burstInterval = sf::seconds(0.3f); // Slower burst shots (increased interval)
