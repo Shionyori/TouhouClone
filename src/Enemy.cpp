@@ -16,6 +16,8 @@ Enemy::Enemy(Type type, float x, float y)
     mShape.setSize(sf::Vector2f(20.f, 20.f));
     mShape.setOrigin(10.f, 10.f);
     mShape.setPosition(x, y);
+    mShape.setOutlineThickness(2.f);
+    mShape.setOutlineColor(sf::Color(255, 255, 255, 200)); // Light/White outline
 
     // Hitbox setup (larger for better hit registration)
     mHitbox.setRadius(15.f); // 30px diameter vs 20px visual (generous hitbox)
@@ -80,7 +82,7 @@ void Enemy::update(sf::Time deltaTime) {
             mStateTimer += deltaTime;
             if (mStateTimer > sf::seconds(8.0f)) { // Stay for 8 seconds
                 mState = Leaving;
-                setVelocity(0.f, 100.f);
+                setVelocity(0.f, 200.f);
             }
         }
     }

@@ -1,19 +1,21 @@
 #include "Game.h"
 #include <iostream>
 #include <algorithm>
+#include <cmath>
 
 const float Game::PlayerSpeed = 300.f;
 const sf::Time Game::TimePerFrame = sf::seconds(1.f / 60.f);
 const float Game::GameWidth = 600.f;
-const float Game::GameHeight = 600.f;
-const float Game::UiWidth = 200.f;
+const float Game::GameHeight = 800.f;
+const float Game::UiWidth = 300.f;
 
 Game::Game()
-: mWindow(sf::VideoMode(1600, 1200), "Touhou Clone - C++ SFML")
+: mWindow(sf::VideoMode(static_cast<int>((GameWidth + UiWidth) * 1.5f), static_cast<int>(GameHeight * 1.5f)), "Touhou Clone - C++ SFML")
 , mPlayer(nullptr) 
 , mFireTimer(sf::Time::Zero)
 , mSpawnTimer(sf::Time::Zero)
 , mScore(0)
+, mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
 , mPlayerBulletDamage(1) // Default damage
 {
@@ -22,13 +24,15 @@ Game::Game()
     mPlayer->setPosition(GameWidth / 2.f, GameHeight - 100.f);
 
     // Initialize Views
+    float totalWidth = GameWidth + UiWidth;
+
     mGameView.setSize(GameWidth, GameHeight);
     mGameView.setCenter(GameWidth / 2.f, GameHeight / 2.f);
-    mGameView.setViewport(sf::FloatRect(0.f, 0.f, GameWidth / 800.f, 1.f));
+    mGameView.setViewport(sf::FloatRect(0.f, 0.f, GameWidth / totalWidth, 1.f));
 
     mUiView.setSize(UiWidth, GameHeight);
     mUiView.setCenter(UiWidth / 2.f, GameHeight / 2.f);
-    mUiView.setViewport(sf::FloatRect(GameWidth / 800.f, 0.f, UiWidth / 800.f, 1.f));
+    mUiView.setViewport(sf::FloatRect(GameWidth / totalWidth, 0.f, UiWidth / totalWidth, 1.f));
 
     // Initialize UI Background
     mSidebarBackground.setSize(sf::Vector2f(UiWidth, GameHeight));
@@ -62,6 +66,11 @@ Game::Game()
     mPowerText.setCharacterSize(20);
     mPowerText.setFillColor(sf::Color::White);
     mPowerText.setPosition(10.f, 140.f);
+
+    mTimeText.setFont(mFont);
+    mTimeText.setCharacterSize(20);
+    mTimeText.setFillColor(sf::Color::White);
+    mTimeText.setPosition(10.f, 180.f);
 
     mGameOverText.setFont(mFont);
     mGameOverText.setCharacterSize(50);
@@ -117,13 +126,20 @@ void Game::handleInput() {
     float currentSpeed = isFocused ? PlayerSpeed / 2.f : PlayerSpeed;
 
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up))
-        movement.y -= currentSpeed;
+        movement.y -= 1.f;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down))
-        movement.y += currentSpeed;
+        movement.y += 1.f;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left))
-        movement.x -= currentSpeed;
+        movement.x -= 1.f;
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right))
-        movement.x += currentSpeed;
+        movement.x += 1.f;
+
+    // Normalize vector to maintain consistent speed diagonally
+    if (movement.x != 0.f || movement.y != 0.f) {
+        float length = std::sqrt(movement.x * movement.x + movement.y * movement.y);
+        movement /= length;
+        movement *= currentSpeed;
+    }
 
     mPlayer->setVelocity(movement);
 
@@ -142,57 +158,37 @@ void Game::handleInput() {
             sf::Vector2f pos = mPlayer->getPosition();
             float power = mPlayer->getPower();
             
-            if (isFocused) {
-                // Focused Mode
-                // Level 1: 1 stream
-                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
+            int baseDamage = mPlayerBulletDamage;
+            int optionDamage = baseDamage;
+            
+            // Damage scaling for high power (Level 4 & 5)
+            if (power >= 3.0f) optionDamage += 1; // Options get stronger
+            if (power >= 5.0f) {
+                baseDamage += 1; // Main gun gets stronger
+            }
+
+            // Main Gun (Always active)
+            mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -900.f), false, baseDamage));
+
+            // Options (Sub-weapons) - Max 5 streams
+            if (power >= 2.0f) {
+                // Option Pair 1 (Inner)
+                float offsetX = isFocused ? 10.f : 20.f;
+                float offsetY = isFocused ? 0.f : 10.f;
+                float speedX = isFocused ? 0.f : -100.f; // Spread in normal mode
                 
-                if (power >= 2.0f) {
-                    // Level 2: 3 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 11.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 11.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
-                }
-                if (power >= 3.0f) {
-                    // Level 3: 5 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 22.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 22.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false, mPlayerBulletDamage));
-                }
-                if (power >= 4.0f) {
-                    // Level 4: 7 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 33.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 33.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
-                }
-                if (power >= 5.0f) {
-                    // Level 5: 9 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 44.f, pos.y + 20.f), sf::Vector2f(0.f, -900.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 44.f, pos.y + 20.f), sf::Vector2f(0.f, -900.f), false, mPlayerBulletDamage));
-                }
+                mBullets.push_back(Bullet(sf::Vector2f(pos.x - offsetX, pos.y + offsetY), sf::Vector2f(speedX, -900.f), false, optionDamage));
+                mBullets.push_back(Bullet(sf::Vector2f(pos.x + offsetX, pos.y + offsetY), sf::Vector2f(-speedX, -900.f), false, optionDamage));
+            }
 
-            } else {
-                // Normal Mode
-                // Level 1: 1 stream
-                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
+            if (power >= 4.0f) {
+                // Option Pair 2 (Outer)
+                float offsetX = isFocused ? 20.f : 45.f;
+                float offsetY = isFocused ? 5.f : 20.f;
+                float speedX = isFocused ? 0.f : -300.f; // Wider spread in normal mode
 
-                if (power >= 2.0f) {
-                    // Level 2: 3 streams (1 center, 2 side)
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 15.f, pos.y + 10.f), sf::Vector2f(-100.f, -750.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 15.f, pos.y + 10.f), sf::Vector2f(100.f, -750.f), false, mPlayerBulletDamage));
-                }
-                if (power >= 3.0f) {
-                    // Level 3: 5 streams (Previous max)
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 25.f, pos.y + 20.f), sf::Vector2f(-200.f, -700.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 25.f, pos.y + 20.f), sf::Vector2f(200.f, -700.f), false, mPlayerBulletDamage));
-                }
-                if (power >= 4.0f) {
-                    // Level 4: 7 streams
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 35.f, pos.y + 30.f), sf::Vector2f(-300.f, -650.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 35.f, pos.y + 30.f), sf::Vector2f(300.f, -650.f), false, mPlayerBulletDamage));
-                }
-                if (power >= 5.0f) {
-                    // Level 5: Backwards/Side fire or just more spread? Let's do extreme spread
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 45.f, pos.y + 40.f), sf::Vector2f(-400.f, -600.f), false, mPlayerBulletDamage));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 45.f, pos.y + 40.f), sf::Vector2f(400.f, -600.f), false, mPlayerBulletDamage));
-                }
+                mBullets.push_back(Bullet(sf::Vector2f(pos.x - offsetX, pos.y + offsetY), sf::Vector2f(speedX, -900.f), false, optionDamage));
+                mBullets.push_back(Bullet(sf::Vector2f(pos.x + offsetX, pos.y + offsetY), sf::Vector2f(-speedX, -900.f), false, optionDamage));
             }
             
             mFireTimer = sf::seconds(0.1f); // Fire rate
@@ -202,6 +198,15 @@ void Game::handleInput() {
 
 void Game::update(sf::Time deltaTime) {
     if (mIsGameOver) return;
+
+    // Update Level Time and Score
+    mLevelTime += deltaTime;
+    static float scoreAccumulator = 0.f;
+    scoreAccumulator += deltaTime.asSeconds() * 10.f; // 10 points per second
+    if (scoreAccumulator >= 1.f) {
+        mScore += static_cast<int>(scoreAccumulator);
+        scoreAccumulator -= static_cast<int>(scoreAccumulator);
+    }
 
     mPlayer->update(deltaTime);
 
@@ -281,6 +286,14 @@ void Game::updateStatistics(sf::Time deltaTime) {
     char buffer[16];
     snprintf(buffer, sizeof(buffer), "Power: %.2f", mPlayer->getPower());
     mPowerText.setString(buffer);
+
+    // Format time
+    int totalSeconds = static_cast<int>(mLevelTime.asSeconds());
+    int minutes = totalSeconds / 60;
+    int seconds = totalSeconds % 60;
+    char timeBuffer[16];
+    snprintf(timeBuffer, sizeof(timeBuffer), "Time: %02d:%02d", minutes, seconds);
+    mTimeText.setString(timeBuffer);
 }
 
 void Game::render() {
@@ -288,19 +301,29 @@ void Game::render() {
 
     // Draw Game Area
     mWindow.setView(mGameView);
-    mPlayer->draw(mWindow);
-    for (const auto& bullet : mBullets) {
-        bullet.draw(mWindow);
-    }
-    for (const auto& enemy : mEnemies) {
-        enemy->draw(mWindow);
-    }
+    
+    // Draw Items (Bottom layer)
     for (const auto& item : mItems) {
         item->draw(mWindow);
     }
+    
+    // Draw Bullets
+    for (const auto& bullet : mBullets) {
+        bullet.draw(mWindow);
+    }
+
     for (const auto& spell : mSpells) {
         spell->draw(mWindow);
     }
+
+    // Draw Enemies
+    for (const auto& enemy : mEnemies) {
+        enemy->draw(mWindow);
+    }
+
+    // Draw Player
+    mPlayer->draw(mWindow);
+
 
     if (mIsGameOver) {
         mWindow.draw(mGameOverText);
@@ -313,6 +336,7 @@ void Game::render() {
     mWindow.draw(mLivesText);
     mWindow.draw(mBombsText);
     mWindow.draw(mPowerText);
+    mWindow.draw(mTimeText);
 
     mWindow.display();
 }
@@ -360,8 +384,14 @@ void Game::checkCollisions() {
                     mPlayer->setPower(3.0f); // Reset power to 3.0 on death
                     mPlayer->setSpells(2);
                     mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
-                    // Clear bullets to give player a chance
-                    mBullets.clear();
+                    mPlayer->setInvincible(sf::seconds(3.0f)); // 3 seconds invincibility
+
+                    // Clear bullets in the lower half of the screen
+                    for (auto& b : mBullets) {
+                        if (b.isEnemyBullet() && b.getPosition().y > GameHeight / 2.f) {
+                            b.destroy();
+                        }
+                    }
                     return;
                 } else {
                     mIsGameOver = true;
@@ -424,7 +454,7 @@ void Game::checkCollisions() {
         if (bullet.getPosition().x < -50.f) continue;
 
         if (playerHitbox.intersects(bullet.getBounds())) {
-            if (mPlayer->isSpellActive()) {
+            if (mPlayer->isSpellActive() || mPlayer->isInvincible()) {
                 // Invincible, destroy bullet
                 bullet.destroy();
             } else {
@@ -433,8 +463,16 @@ void Game::checkCollisions() {
                 if (lives > 0) {
                     mPlayer->setLives(lives - 1);
                     mPlayer->setPower(3.0f); // Reset power to 3.0 on death
+                    mPlayer->setSpells(2); // Reset spells to 2
                     mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
-                    mBullets.clear();
+                    mPlayer->setInvincible(sf::seconds(3.0f)); // 3 seconds invincibility
+
+                    // Clear bullets in the lower half of the screen
+                    for (auto& b : mBullets) {
+                        if (b.isEnemyBullet() && b.getPosition().y > GameHeight / 2.f) {
+                            b.destroy();
+                        }
+                    }
                     return;
                 } else {
                     mIsGameOver = true;
@@ -446,8 +484,11 @@ void Game::checkCollisions() {
     // Check collision between Player and Items
     sf::FloatRect playerPickupBounds = mPlayer->getBounds(); // Use larger bounds for pickup
     
-    // Increase pickup range
-    float pickupRangeExtension = 30.f;
+    // Increase pickup range based on focus mode
+    // Normal: Smaller range (15.f)
+    // Focused: Larger range (60.f) - easier to collect items
+    float pickupRangeExtension = mPlayer->isFocused() ? 60.f : 15.f;
+    
     playerPickupBounds.left -= pickupRangeExtension;
     playerPickupBounds.top -= pickupRangeExtension;
     playerPickupBounds.width += pickupRangeExtension * 2.f;
@@ -511,6 +552,7 @@ void Game::checkCollisions() {
         if (playerPickupBounds.intersects(item->getBounds())) {
             if (item->getType() == Item::Power) {
                 mPlayer->increasePower(0.05f); // Increase power by 0.05
+                mScore += 10; // Small score for picking power item
             } else if (item->getType() == Item::Score) {
                 mScore += 100; // Increase score by 100
             } else if (item->getType() == Item::Spell) {
@@ -537,4 +579,5 @@ void Game::resetGame() {
     mSpells.clear();
     mSpawnTimer = sf::Time::Zero;
     mFireTimer = sf::Time::Zero;
+    mLevelTime = sf::Time::Zero;
 }

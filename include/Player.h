@@ -19,6 +19,9 @@ public:
     bool isSpellActive() const;
     bool trySpellDamageTick(); // Returns true if damage should be dealt this frame
 
+    void setInvincible(sf::Time duration);
+    bool isInvincible() const;
+
     float getPower() const;
     void setPower(float power);
     void increasePower(float amount);
@@ -44,4 +47,6 @@ private:
     sf::Time mSpellTimer;
     sf::Time mSpellDamageTimer;
     sf::CircleShape mSpellVisual;
+    
+    sf::Time mInvincibleTimer;
 };

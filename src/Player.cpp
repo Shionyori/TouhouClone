@@ -8,9 +8,12 @@ Player::Player()
 , mIsSpellActive(false)
 , mSpellTimer(sf::Time::Zero)
 , mSpellDamageTimer(sf::Time::Zero)
+, mInvincibleTimer(sf::Time::Zero)
 {
     mShape.setSize(sf::Vector2f(20.f, 20.f));
     mShape.setFillColor(sf::Color::Red);
+    mShape.setOutlineThickness(2.f);
+    mShape.setOutlineColor(sf::Color(255, 200, 200)); // Light red outline
     mShape.setOrigin(10.f, 10.f);
 
     mHitbox.setRadius(3.f);
@@ -53,6 +56,20 @@ void Player::update(sf::Time deltaTime) {
         if (mSpellTimer <= sf::Time::Zero) {
             mIsSpellActive = false;
         }
+    }
+
+    // Update Invincibility
+    if (mInvincibleTimer > sf::Time::Zero) {
+        mInvincibleTimer -= deltaTime;
+        // Flash effect
+        int flashInterval = static_cast<int>(mInvincibleTimer.asMilliseconds() / 100);
+        if (flashInterval % 2 == 0) {
+            mShape.setFillColor(sf::Color(255, 0, 0, 100)); // Semi-transparent
+        } else {
+            mShape.setFillColor(sf::Color::Red);
+        }
+    } else {
+        mShape.setFillColor(sf::Color::Red);
     }
 }
 
@@ -97,6 +114,14 @@ void Player::activateSpell() {
         mIsSpellActive = true;
         mSpellTimer = sf::seconds(5.f);
     }
+}
+
+void Player::setInvincible(sf::Time duration) {
+    mInvincibleTimer = duration;
+}
+
+bool Player::isInvincible() const {
+    return mInvincibleTimer > sf::Time::Zero;
 }
 
 bool Player::isSpellActive() const {
