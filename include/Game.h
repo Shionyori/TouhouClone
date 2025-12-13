@@ -32,6 +32,7 @@ private:
     
     // UI Elements
     sf::Font mFont;
+    sf::Text mHiScoreText;
     sf::Text mScoreText;
     sf::Text mLivesText;
     sf::Text mBombsText;
@@ -43,6 +44,7 @@ private:
     sf::View mUiView;
 
     // Game State
+    int mHiScore;
     int mScore;
     sf::Time mLevelTime;
     bool mIsGameOver;

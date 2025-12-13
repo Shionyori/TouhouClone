@@ -7,7 +7,7 @@ class Enemy : public Entity {
 public:
     enum Type {
         Basic,
-        Fast,
+        Sniper,
         Tank,
         Elite
     };
@@ -44,4 +44,10 @@ private:
     sf::Time mStateTimer;
     bool mHasAttacked;
     float mSpiralAngle; // For Elite enemy pattern
+
+    // Shooting Configuration
+    sf::Time mWaveInterval;   // Time between shooting waves (e.g. 2.0s)
+    int mShotsPerBurst;       // Number of bullets per wave (e.g. 3)
+    sf::Time mBurstInterval;  // Time between individual bullets in a wave (e.g. 0.1s)
+    float mBulletSpeed;       // Speed of the bullets
 };

@@ -15,6 +15,7 @@ Game::Game()
 , mFireTimer(sf::Time::Zero)
 , mSpawnTimer(sf::Time::Zero)
 , mScore(0)
+, mHiScore(0)
 , mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
 , mPlayerBulletDamage(1) // Default damage
@@ -47,34 +48,39 @@ Game::Game()
     }
 
     // Initialize Text
+    mHiScoreText.setFont(mFont);
+    mHiScoreText.setCharacterSize(20);
+    mHiScoreText.setFillColor(sf::Color::White);
+    mHiScoreText.setPosition(10.f, 20.f);
+
     mScoreText.setFont(mFont);
     mScoreText.setCharacterSize(20);
     mScoreText.setFillColor(sf::Color::White);
-    mScoreText.setPosition(10.f, 20.f);
+    mScoreText.setPosition(10.f, 60.f);
 
     mLivesText.setFont(mFont);
     mLivesText.setCharacterSize(20);
-    mLivesText.setFillColor(sf::Color::White);
-    mLivesText.setPosition(10.f, 60.f);
+    mLivesText.setFillColor(sf::Color::Magenta);
+    mLivesText.setPosition(10.f, 100.f);
 
     mBombsText.setFont(mFont);
     mBombsText.setCharacterSize(20);
-    mBombsText.setFillColor(sf::Color::White);
-    mBombsText.setPosition(10.f, 100.f);
+    mBombsText.setFillColor(sf::Color::Green);
+    mBombsText.setPosition(10.f, 140.f);
 
     mPowerText.setFont(mFont);
     mPowerText.setCharacterSize(20);
-    mPowerText.setFillColor(sf::Color::White);
-    mPowerText.setPosition(10.f, 140.f);
+    mPowerText.setFillColor(sf::Color::Red);
+    mPowerText.setPosition(10.f, 180.f);
 
     mTimeText.setFont(mFont);
     mTimeText.setCharacterSize(20);
     mTimeText.setFillColor(sf::Color::White);
-    mTimeText.setPosition(10.f, 180.f);
+    mTimeText.setPosition(10.f, 220.f);
 
     mGameOverText.setFont(mFont);
     mGameOverText.setCharacterSize(50);
-    mGameOverText.setFillColor(sf::Color::Red);
+    mGameOverText.setFillColor(sf::Color::White);
     mGameOverText.setString("GAME OVER\nPress R to Restart");
     // Center text
     sf::FloatRect textRect = mGameOverText.getLocalBounds();
@@ -273,11 +279,15 @@ void Game::update(sf::Time deltaTime) {
         }), mSpells.end());
 
     checkCollisions();
+    if (mScore > mHiScore) {
+        mHiScore = mScore;
+    }
     updateStatistics(deltaTime);
 }
 
 // Update UI statistics
 void Game::updateStatistics(sf::Time deltaTime) {
+    mHiScoreText.setString("HiScore: " + std::to_string(mHiScore));
     mScoreText.setString("Score: " + std::to_string(mScore));
     mLivesText.setString("Lives: " + std::to_string(mPlayer->getLives()));
     mBombsText.setString("Spells: " + std::to_string(mPlayer->getSpells()));
@@ -307,23 +317,22 @@ void Game::render() {
         item->draw(mWindow);
     }
     
-    // Draw Bullets
-    for (const auto& bullet : mBullets) {
-        bullet.draw(mWindow);
-    }
-
     for (const auto& spell : mSpells) {
         spell->draw(mWindow);
     }
-
+    
     // Draw Enemies
     for (const auto& enemy : mEnemies) {
         enemy->draw(mWindow);
     }
-
+    
     // Draw Player
     mPlayer->draw(mWindow);
-
+    
+    // Draw Bullets (Top layer)
+    for (const auto& bullet : mBullets) {
+        bullet.draw(mWindow);
+    }
 
     if (mIsGameOver) {
         mWindow.draw(mGameOverText);
@@ -332,6 +341,7 @@ void Game::render() {
     // Draw UI Area
     mWindow.setView(mUiView);
     mWindow.draw(mSidebarBackground);
+    mWindow.draw(mHiScoreText);
     mWindow.draw(mScoreText);
     mWindow.draw(mLivesText);
     mWindow.draw(mBombsText);
@@ -354,7 +364,7 @@ void Game::spawnEnemies(sf::Time deltaTime) {
         Enemy::Type type;
         if (r == 0) type = Enemy::Elite;      // 5% chance
         else if (r < 5) type = Enemy::Tank;   // 20% chance
-        else if (r < 10) type = Enemy::Fast;  // 25% chance
+        else if (r < 10) type = Enemy::Sniper;  // 25% chance
         else type = Enemy::Basic;             // 50% chance
 
         mEnemies.push_back(std::make_unique<Enemy>(type, x, -50.f));
@@ -419,7 +429,7 @@ void Game::checkCollisions() {
 
                     switch (enemy->getType()) {
                         case Enemy::Basic: powerDrops = 1; scoreDrops = 1; break;
-                        case Enemy::Fast:  powerDrops = 2; scoreDrops = 3; break;
+                        case Enemy::Sniper:  powerDrops = 2; scoreDrops = 3; break;
                         case Enemy::Tank:  powerDrops = 5; scoreDrops = 5; break;
                         case Enemy::Elite: 
                             powerDrops = 10; scoreDrops = 10; 
@@ -512,7 +522,7 @@ void Game::checkCollisions() {
 
                     switch (enemy->getType()) {
                         case Enemy::Basic: powerDrops = 1; scoreDrops = 1; break;
-                        case Enemy::Fast:  powerDrops = 2; scoreDrops = 3; break;
+                        case Enemy::Sniper:  powerDrops = 2; scoreDrops = 3; break;
                         case Enemy::Tank:  powerDrops = 5; scoreDrops = 5; break;
                         case Enemy::Elite: 
                             powerDrops = 10; scoreDrops = 10; 

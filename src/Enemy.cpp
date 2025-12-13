@@ -10,6 +10,10 @@ Enemy::Enemy(Type type, float x, float y)
 , mStateTimer(sf::Time::Zero)
 , mHasAttacked(false)
 , mSpiralAngle(0.f)
+, mWaveInterval(sf::seconds(2.0f))
+, mShotsPerBurst(3)
+, mBurstInterval(sf::seconds(0.3f))
+, mBulletSpeed(200.f)
 {
     setPosition(x, y);
     
@@ -29,10 +33,20 @@ Enemy::Enemy(Type type, float x, float y)
         mHitpoints = 5;
         setVelocity(0.f, 100.f);
         mShape.setFillColor(sf::Color::Blue);
-    } else if (type == Fast) {
+
+        mWaveInterval = sf::seconds(2.0f);
+        mShotsPerBurst = 3;
+        mBurstInterval = sf::seconds(0.3f);
+        mBulletSpeed = 200.f;
+    } else if (type == Sniper) {
         mHitpoints = 3;
         setVelocity(0.f, 200.f);
         mShape.setFillColor(sf::Color::Cyan);
+
+        mWaveInterval = sf::seconds(9999.f); // Controlled by state machine
+        mShotsPerBurst = 5;
+        mBurstInterval = sf::seconds(0.2f);
+        mBulletSpeed = 300.f;
     } else if (type == Tank) {
         mHitpoints = 30;
         setVelocity(0.f, 50.f);
@@ -41,19 +55,29 @@ Enemy::Enemy(Type type, float x, float y)
         mShape.setOrigin(20.f, 20.f);
         mHitbox.setRadius(25.f); // Larger hitbox for tank (50px diameter vs 40px visual)
         mHitbox.setOrigin(25.f, 25.f);
+
+        mWaveInterval = sf::seconds(2.5f);
+        mShotsPerBurst = 5;
+        mBurstInterval = sf::seconds(0.2f);
+        mBulletSpeed = 150.f;
     } else if (type == Elite) {
         mHitpoints = 100;
-        setVelocity(0.f, 150.f); // Fast entry
+        setVelocity(0.f, 150.f);
         mShape.setFillColor(sf::Color::Yellow);
         mShape.setSize(sf::Vector2f(30.f, 30.f));
         mShape.setOrigin(15.f, 15.f);
         mHitbox.setRadius(20.f);
         mHitbox.setOrigin(20.f, 20.f);
+
+        mWaveInterval = sf::seconds(0.05f);
+        mShotsPerBurst = 1;
+        mBurstInterval = sf::Time::Zero;
+        mBulletSpeed = 180.f;
     }
 }
 
 void Enemy::update(sf::Time deltaTime) {
-    if (mType == Fast) {
+    if (mType == Sniper) {
         if (mState == Entering) {
             // Move down until y > 100
             if (getPosition().y > 100.f) {
@@ -113,13 +137,13 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
 
     if (mType == Elite) {
         if (mState == Hovering) {
-            // Fire every 0.05 seconds (very fast stream)
-            if (mFireTimer >= sf::seconds(0.05f)) {
+            // Fire every mWaveInterval (very fast stream)
+            if (mFireTimer >= mWaveInterval) {
                 mFireTimer = sf::Time::Zero;
                 
                 // Rotating geometric curve (Spiral)
                 int ways = 4; 
-                float speed = 180.f;
+                float speed = mBulletSpeed;
                 
                 for (int i = 0; i < ways; ++i) {
                     float angleDeg = mSpiralAngle + (360.f / ways) * i;
@@ -135,35 +159,24 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
         return; // Elite uses custom shooting logic
     }
 
-    sf::Time waveInterval;
-    sf::Time burstInterval = sf::seconds(0.3f); // Slower burst shots (increased interval)
-    int shotsPerBurst = 3;
-
-    if (mType == Basic) waveInterval = sf::seconds(2.0f);
-    else if (mType == Fast) {
-        // Fast enemy logic controlled by state machine
+    // Sniper logic controlled by state machine
+    if (mType == Sniper) {
         if (mState == Hovering && !mHasAttacked && mStateTimer > sf::seconds(0.5f)) {
-            mBurstShotsLeft = shotsPerBurst;
+            mBurstShotsLeft = mShotsPerBurst;
             mFireTimer = sf::Time::Zero;
             mHasAttacked = true;
         }
-        // Disable normal wave interval logic for Fast
-        waveInterval = sf::seconds(9999.f); 
-    }
-    else if (mType == Tank) {
-        waveInterval = sf::seconds(2.5f);
-        shotsPerBurst = 5;
     }
 
     // Start a new burst (Normal logic for non-Fast enemies)
-    if (mType != Fast && mBurstShotsLeft == 0 && mFireTimer >= waveInterval) {
-        mBurstShotsLeft = shotsPerBurst;
+    if (mType != Sniper && mBurstShotsLeft == 0 && mFireTimer >= mWaveInterval) {
+        mBurstShotsLeft = mShotsPerBurst;
         mFireTimer = sf::Time::Zero; // Reset for burst timing
     }
 
     // Process burst
     if (mBurstShotsLeft > 0) {
-        if (mFireTimer >= burstInterval) {
+        if (mFireTimer >= mBurstInterval) {
             mFireTimer = sf::Time::Zero; // Reset for next shot in burst
             mBurstShotsLeft--;
 
@@ -171,19 +184,19 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
 
             if (mType == Basic) {
                 // Shoot straight down
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, 200.f), true));
+                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, mBulletSpeed), true));
             }
-            else if (mType == Fast) {
+            else if (mType == Sniper) {
                 // Aim at player
                 float dx = playerPos.x - pos.x;
                 float dy = playerPos.y - pos.y;
                 float angle = std::atan2(dy, dx);
-                float speed = 300.f;
+                float speed = mBulletSpeed;
                 bullets.push_back(Bullet(pos, sf::Vector2f(std::cos(angle) * speed, std::sin(angle) * speed), true));
             }
             else if (mType == Tank) {
                 // 3-way spread
-                float speed = 150.f;
+                float speed = mBulletSpeed;
                 // Center
                 bullets.push_back(Bullet(pos, sf::Vector2f(0.f, speed), true));
                 // Left diagonal (approx 30 degrees)
