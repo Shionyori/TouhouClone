@@ -1,7 +1,9 @@
 #include "Bullet.h"
 
-Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy) 
+Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int damage) 
 : mIsEnemy(isEnemy)
+, mDamage(damage)
+, mIsActive(true)
 {
     setPosition(position);
     setVelocity(velocity);
@@ -12,7 +14,7 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy)
         mShape.setOutlineThickness(2.f);
         mShape.setOutlineColor(sf::Color(255, 200, 200)); // Light red/white outline
     } else {
-        mShape.setFillColor(sf::Color::Yellow);
+        mShape.setFillColor(sf::Color(255, 255, 150, 200)); // Pale yellow with slight transparency
     }
     mShape.setOrigin(5.f, 5.f); // Center origin
     mShape.setPosition(position);
@@ -38,3 +40,14 @@ void Bullet::draw(sf::RenderWindow& window) const {
 sf::FloatRect Bullet::getBounds() const {
     return mShape.getGlobalBounds();
 }
+
+void Bullet::setPosition(float x, float y) {
+    Entity::setPosition(x, y);
+    mShape.setPosition(x, y);
+}
+
+void Bullet::setPosition(sf::Vector2f position) {
+    Entity::setPosition(position);
+    mShape.setPosition(position);
+}
+

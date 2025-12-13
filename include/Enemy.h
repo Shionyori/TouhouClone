@@ -20,11 +20,25 @@ public:
 
     bool isDestroyed() const;
     void takeDamage(int damage);
-    sf::FloatRect getBounds() const;
+    sf::FloatRect getBounds() const; // Returns hitbox bounds
 
 private:
     Type mType;
     sf::RectangleShape mShape;
+    sf::CircleShape mHitbox; // New hitbox
     int mHitpoints;
+    
+    // Shooting mechanism
     sf::Time mFireTimer;
+    int mBurstShotsLeft;
+
+    // State machine for Fast enemy
+    enum State {
+        Entering,
+        Hovering,
+        Leaving
+    };
+    State mState;
+    sf::Time mStateTimer;
+    bool mHasAttacked;
 };

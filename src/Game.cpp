@@ -15,6 +15,7 @@ Game::Game()
 , mSpawnTimer(sf::Time::Zero)
 , mScore(0)
 , mIsGameOver(false)
+, mPlayerBulletDamage(1) // Default damage
 {
     // Initialize Player
     mPlayer = std::make_unique<Player>();
@@ -144,53 +145,53 @@ void Game::handleInput() {
             if (isFocused) {
                 // Focused Mode
                 // Level 1: 1 stream
-                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false));
+                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
                 
                 if (power >= 2.0f) {
                     // Level 2: 3 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 11.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 11.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 11.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 11.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
                 }
                 if (power >= 3.0f) {
                     // Level 3: 5 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 22.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 22.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 22.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 22.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false, mPlayerBulletDamage));
                 }
                 if (power >= 4.0f) {
                     // Level 4: 7 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 33.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 33.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 33.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 33.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
                 }
                 if (power >= 5.0f) {
                     // Level 5: 9 streams tight
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 44.f, pos.y + 20.f), sf::Vector2f(0.f, -900.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 44.f, pos.y + 20.f), sf::Vector2f(0.f, -900.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 44.f, pos.y + 20.f), sf::Vector2f(0.f, -900.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 44.f, pos.y + 20.f), sf::Vector2f(0.f, -900.f), false, mPlayerBulletDamage));
                 }
 
             } else {
                 // Normal Mode
                 // Level 1: 1 stream
-                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false));
+                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false, mPlayerBulletDamage));
 
                 if (power >= 2.0f) {
                     // Level 2: 3 streams (1 center, 2 side)
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 15.f, pos.y + 10.f), sf::Vector2f(-100.f, -750.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 15.f, pos.y + 10.f), sf::Vector2f(100.f, -750.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 15.f, pos.y + 10.f), sf::Vector2f(-100.f, -750.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 15.f, pos.y + 10.f), sf::Vector2f(100.f, -750.f), false, mPlayerBulletDamage));
                 }
                 if (power >= 3.0f) {
                     // Level 3: 5 streams (Previous max)
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 25.f, pos.y + 20.f), sf::Vector2f(-200.f, -700.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 25.f, pos.y + 20.f), sf::Vector2f(200.f, -700.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 25.f, pos.y + 20.f), sf::Vector2f(-200.f, -700.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 25.f, pos.y + 20.f), sf::Vector2f(200.f, -700.f), false, mPlayerBulletDamage));
                 }
                 if (power >= 4.0f) {
                     // Level 4: 7 streams
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 35.f, pos.y + 30.f), sf::Vector2f(-300.f, -650.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 35.f, pos.y + 30.f), sf::Vector2f(300.f, -650.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 35.f, pos.y + 30.f), sf::Vector2f(-300.f, -650.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 35.f, pos.y + 30.f), sf::Vector2f(300.f, -650.f), false, mPlayerBulletDamage));
                 }
                 if (power >= 5.0f) {
                     // Level 5: Backwards/Side fire or just more spread? Let's do extreme spread
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 45.f, pos.y + 40.f), sf::Vector2f(-400.f, -600.f), false));
-                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 45.f, pos.y + 40.f), sf::Vector2f(400.f, -600.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 45.f, pos.y + 40.f), sf::Vector2f(-400.f, -600.f), false, mPlayerBulletDamage));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 45.f, pos.y + 40.f), sf::Vector2f(400.f, -600.f), false, mPlayerBulletDamage));
                 }
             }
             
@@ -226,6 +227,7 @@ void Game::update(sf::Time deltaTime) {
     // remove off-screen bullets
     mBullets.erase(std::remove_if(mBullets.begin(), mBullets.end(),
         [](const Bullet& b) {
+            if (!b.isActive()) return true;
             sf::Vector2f pos = b.getPosition();
             return pos.y < -50.f || pos.y > GameHeight + 50.f || pos.x < -50.f || pos.x > GameWidth + 50.f;
         }), mBullets.end());
@@ -364,12 +366,12 @@ void Game::checkCollisions() {
         // Check collision with bullets (Player Bullets vs Enemy)
         for (auto& bullet : mBullets) {
             if (bullet.isEnemyBullet()) continue;
+            if (!bullet.isActive()) continue;
             if (bullet.getPosition().y < -50.f) continue; // Skip dead bullets
 
             if (enemyBounds.intersects(bullet.getBounds())) {
-                enemy->takeDamage(1);
-                // Move bullet off screen to remove it
-                bullet.setPosition(-1000.f, -1000.f); 
+                enemy->takeDamage(bullet.getDamage());
+                bullet.destroy();
                 
                 if (enemy->isDestroyed()) {
                     mScore += 100;
@@ -379,6 +381,7 @@ void Game::checkCollisions() {
                     } else {
                         mItems.push_back(std::make_unique<Item>(Item::Score, enemy->getPosition().x, enemy->getPosition().y));
                     }
+                    break; // Enemy destroyed, stop checking other bullets for this enemy
                 }
             }
         }
@@ -387,6 +390,7 @@ void Game::checkCollisions() {
     // Check collision between Player and Enemy Bullets
     for (auto& bullet : mBullets) {
         if (!bullet.isEnemyBullet()) continue;
+        if (!bullet.isActive()) continue;
         
         // Skip if bullet is already "removed" (off screen)
         if (bullet.getPosition().x < -50.f) continue;
@@ -394,7 +398,7 @@ void Game::checkCollisions() {
         if (playerHitbox.intersects(bullet.getBounds())) {
             if (mPlayer->isSpellActive()) {
                 // Invincible, destroy bullet
-                bullet.setPosition(-1000.f, -1000.f);
+                bullet.destroy();
             } else {
                 // Player takes damage
                 int lives = mPlayer->getLives();

@@ -44,6 +44,7 @@ private:
     // Game State
     int mScore;
     bool mIsGameOver;
+    int mPlayerBulletDamage; // Variable for player bullet damage
 
     // 简单的生成子弹计时器
     sf::Time mFireTimer;
