@@ -12,8 +12,12 @@ public:
 
     int getLives() const;
     void setLives(int lives);
-    int getBombs() const;
-    void setBombs(int bombs);
+    int getSpells() const;
+    void setSpells(int spells);
+
+    void activateSpell();
+    bool isSpellActive() const;
+    bool trySpellDamageTick(); // Returns true if damage should be dealt this frame
 
     float getPower() const;
     void setPower(float power);
@@ -32,6 +36,12 @@ private:
     sf::CircleShape mHitbox;
     bool mIsFocused;
     int mLives;
-    int mBombs;
+    int mSpells;
     float mPower;
+
+    // Spell related
+    bool mIsSpellActive;
+    sf::Time mSpellTimer;
+    sf::Time mSpellDamageTimer;
+    sf::CircleShape mSpellVisual;
 };

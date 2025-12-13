@@ -6,6 +6,7 @@
 #include "Bullet.h"
 #include "Enemy.h"
 #include "Item.h"
+#include "Spell.h"
 
 class Game {
 public:
@@ -27,6 +28,7 @@ private:
     std::vector<Bullet> mBullets;
     std::vector<std::unique_ptr<Enemy>> mEnemies;
     std::vector<std::unique_ptr<Item>> mItems;
+    std::vector<std::unique_ptr<Spell>> mSpells;
     
     // UI Elements
     sf::Font mFont;
