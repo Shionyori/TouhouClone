@@ -9,6 +9,8 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy)
     mShape.setRadius(5.f);
     if (mIsEnemy) {
         mShape.setFillColor(sf::Color::Red);
+        mShape.setOutlineThickness(2.f);
+        mShape.setOutlineColor(sf::Color(255, 200, 200)); // Light red/white outline
     } else {
         mShape.setFillColor(sf::Color::Yellow);
     }

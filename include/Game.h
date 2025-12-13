@@ -5,6 +5,7 @@
 #include "Player.h"
 #include "Bullet.h"
 #include "Enemy.h"
+#include "Item.h"
 
 class Game {
 public:
@@ -25,12 +26,14 @@ private:
     std::unique_ptr<Player> mPlayer;
     std::vector<Bullet> mBullets;
     std::vector<std::unique_ptr<Enemy>> mEnemies;
+    std::vector<std::unique_ptr<Item>> mItems;
     
     // UI Elements
     sf::Font mFont;
     sf::Text mScoreText;
     sf::Text mLivesText;
     sf::Text mBombsText;
+    sf::Text mPowerText;
     sf::Text mGameOverText;
     sf::RectangleShape mSidebarBackground;
     sf::View mGameView;

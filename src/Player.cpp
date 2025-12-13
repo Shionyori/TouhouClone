@@ -4,6 +4,7 @@ Player::Player()
 : mIsFocused(false)
 , mLives(3)
 , mBombs(2)
+, mPower(1.0f)
 {
     mShape.setSize(sf::Vector2f(20.f, 20.f));
     mShape.setFillColor(sf::Color::Red);
@@ -64,8 +65,27 @@ void Player::setBombs(int bombs) {
     mBombs = bombs;
 }
 
+float Player::getPower() const {
+    return mPower;
+}
+
+void Player::setPower(float power) {
+    mPower = power;
+    if (mPower > 5.0f) mPower = 5.0f;
+    if (mPower < 1.0f) mPower = 1.0f;
+}
+
+void Player::increasePower(float amount) {
+    mPower += amount;
+    if (mPower > 5.0f) mPower = 5.0f;
+}
+
 sf::FloatRect Player::getHitboxBounds() const {
     return mHitbox.getGlobalBounds();
+}
+
+sf::FloatRect Player::getBounds() const {
+    return mShape.getGlobalBounds();
 }
 
 void Player::reset(float x, float y) {

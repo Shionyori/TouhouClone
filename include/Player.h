@@ -15,7 +15,12 @@ public:
     int getBombs() const;
     void setBombs(int bombs);
 
+    float getPower() const;
+    void setPower(float power);
+    void increasePower(float amount);
+
     sf::FloatRect getHitboxBounds() const;
+    sf::FloatRect getBounds() const;
     void reset(float x, float y);
 
     // Hiding Entity::setPosition to update local shapes
@@ -28,4 +33,5 @@ private:
     bool mIsFocused;
     int mLives;
     int mBombs;
+    float mPower;
 };

@@ -57,6 +57,11 @@ Game::Game()
     mBombsText.setFillColor(sf::Color::White);
     mBombsText.setPosition(10.f, 100.f);
 
+    mPowerText.setFont(mFont);
+    mPowerText.setCharacterSize(20);
+    mPowerText.setFillColor(sf::Color::White);
+    mPowerText.setPosition(10.f, 140.f);
+
     mGameOverText.setFont(mFont);
     mGameOverText.setCharacterSize(50);
     mGameOverText.setFillColor(sf::Color::Red);
@@ -126,14 +131,59 @@ void Game::handleInput() {
         if (mFireTimer <= sf::Time::Zero) {
             // 发射子弹
             sf::Vector2f pos = mPlayer->getPosition();
+            float power = mPlayer->getPower();
             
-            // Forward multi-column parallel shots
-            // Center
-            mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false));
-            // Left
-            mBullets.push_back(Bullet(sf::Vector2f(pos.x - 15.f, pos.y + 10.f), sf::Vector2f(0.f, -800.f), false));
-            // Right
-            mBullets.push_back(Bullet(sf::Vector2f(pos.x + 15.f, pos.y + 10.f), sf::Vector2f(0.f, -800.f), false));
+            if (isFocused) {
+                // Focused Mode
+                // Level 1: 1 stream
+                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false));
+                
+                if (power >= 2.0f) {
+                    // Level 2: 3 streams tight
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 8.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 8.f, pos.y + 5.f), sf::Vector2f(0.f, -800.f), false));
+                }
+                if (power >= 3.0f) {
+                    // Level 3: 5 streams tight (Previous max)
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 4.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 4.f, pos.y + 10.f), sf::Vector2f(0.f, -850.f), false));
+                }
+                if (power >= 4.0f) {
+                    // Level 4: Faster fire rate or more bullets? Let's add side helpers
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 12.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 12.f, pos.y + 15.f), sf::Vector2f(0.f, -800.f), false));
+                }
+                if (power >= 5.0f) {
+                    // Level 5: Max Power - Even more density
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x, pos.y - 10.f), sf::Vector2f(0.f, -900.f), false)); // Fast center
+                }
+
+            } else {
+                // Normal Mode
+                // Level 1: 1 stream
+                mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -800.f), false));
+
+                if (power >= 2.0f) {
+                    // Level 2: 3 streams (1 center, 2 side)
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 15.f, pos.y + 10.f), sf::Vector2f(-100.f, -750.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 15.f, pos.y + 10.f), sf::Vector2f(100.f, -750.f), false));
+                }
+                if (power >= 3.0f) {
+                    // Level 3: 5 streams (Previous max)
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 25.f, pos.y + 20.f), sf::Vector2f(-200.f, -700.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 25.f, pos.y + 20.f), sf::Vector2f(200.f, -700.f), false));
+                }
+                if (power >= 4.0f) {
+                    // Level 4: 7 streams
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 35.f, pos.y + 30.f), sf::Vector2f(-300.f, -650.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 35.f, pos.y + 30.f), sf::Vector2f(300.f, -650.f), false));
+                }
+                if (power >= 5.0f) {
+                    // Level 5: Backwards/Side fire or just more spread? Let's do extreme spread
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x - 45.f, pos.y + 40.f), sf::Vector2f(-400.f, -600.f), false));
+                    mBullets.push_back(Bullet(sf::Vector2f(pos.x + 45.f, pos.y + 40.f), sf::Vector2f(400.f, -600.f), false));
+                }
+            }
             
             mFireTimer = sf::seconds(0.1f); // 射速
         }
@@ -177,11 +227,21 @@ void Game::update(sf::Time deltaTime) {
         enemy->tryShoot(deltaTime, mBullets, mPlayer->getPosition());
     }
 
-    // 移除销毁的敌人
+    // Update Items
+    for (auto& item : mItems) {
+        item->update(deltaTime);
+    }
+
+    // Remove destroyed enemies and items
     mEnemies.erase(std::remove_if(mEnemies.begin(), mEnemies.end(),
         [](const std::unique_ptr<Enemy>& e) {
             return e->isDestroyed() || e->getPosition().y > GameHeight + 50.f;
         }), mEnemies.end());
+
+    mItems.erase(std::remove_if(mItems.begin(), mItems.end(),
+        [](const std::unique_ptr<Item>& i) {
+            return i->getPosition().y > GameHeight + 50.f;
+        }), mItems.end());
 
     checkCollisions();
     updateStatistics(deltaTime);
@@ -191,6 +251,11 @@ void Game::updateStatistics(sf::Time deltaTime) {
     mScoreText.setString("Score: " + std::to_string(mScore));
     mLivesText.setString("Lives: " + std::to_string(mPlayer->getLives()));
     mBombsText.setString("Bombs: " + std::to_string(mPlayer->getBombs()));
+    
+    // Format power to 2 decimal places
+    char buffer[16];
+    snprintf(buffer, sizeof(buffer), "Power: %.2f", mPlayer->getPower());
+    mPowerText.setString(buffer);
 }
 
 void Game::render() {
@@ -205,6 +270,9 @@ void Game::render() {
     for (const auto& enemy : mEnemies) {
         enemy->draw(mWindow);
     }
+    for (const auto& item : mItems) {
+        item->draw(mWindow);
+    }
 
     if (mIsGameOver) {
         mWindow.draw(mGameOverText);
@@ -216,6 +284,7 @@ void Game::render() {
     mWindow.draw(mScoreText);
     mWindow.draw(mLivesText);
     mWindow.draw(mBombsText);
+    mWindow.draw(mPowerText);
 
     mWindow.display();
 }
@@ -251,6 +320,7 @@ void Game::checkCollisions() {
             int lives = mPlayer->getLives();
             if (lives > 0) {
                 mPlayer->setLives(lives - 1);
+                mPlayer->setPower(3.0f); // Reset power to 3.0 on death
                 mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
                 // Clear bullets to give player a chance
                 mBullets.clear();
@@ -272,6 +342,12 @@ void Game::checkCollisions() {
                 
                 if (enemy->isDestroyed()) {
                     mScore += 100;
+                    // Drop Item (Randomly Power or Score)
+                    if (rand() % 2 == 0) {
+                        mItems.push_back(std::make_unique<Item>(Item::Power, enemy->getPosition().x, enemy->getPosition().y));
+                    } else {
+                        mItems.push_back(std::make_unique<Item>(Item::Score, enemy->getPosition().x, enemy->getPosition().y));
+                    }
                 }
             }
         }
@@ -289,12 +365,29 @@ void Game::checkCollisions() {
             int lives = mPlayer->getLives();
             if (lives > 0) {
                 mPlayer->setLives(lives - 1);
+                mPlayer->setPower(3.0f); // Reset power to 3.0 on death
                 mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
                 mBullets.clear();
                 return;
             } else {
                 mIsGameOver = true;
             }
+        }
+    }
+
+    // Check collision between Player and Items
+    sf::FloatRect playerPickupBounds = mPlayer->getBounds(); // Use larger bounds for pickup
+    for (auto& item : mItems) {
+        if (item->getPosition().y > GameHeight + 50.f) continue; // Skip dead items
+
+        if (playerPickupBounds.intersects(item->getBounds())) {
+            if (item->getType() == Item::Power) {
+                mPlayer->increasePower(0.05f); // Increase power by 0.05
+            } else if (item->getType() == Item::Score) {
+                mScore += 100; // Increase score by 100
+            }
+            // Move item off screen to remove it
+            item->setPosition(-1000.f, -1000.f);
         }
     }
 }
@@ -304,9 +397,11 @@ void Game::resetGame() {
     mScore = 0;
     mPlayer->setLives(3);
     mPlayer->setBombs(2);
+    mPlayer->setPower(1.0f); // Reset power to 1.0 on new game
     mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
     mEnemies.clear();
     mBullets.clear();
+    mItems.clear();
     mSpawnTimer = sf::Time::Zero;
     mFireTimer = sf::Time::Zero;
 }
