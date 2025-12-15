@@ -21,7 +21,7 @@ Item::Item(Type type, float x, float y)
     } else if (type == Spell) {
         mShape.setFillColor(sf::Color::Green); // Spell items as green squares
     } else if (type == Health) {
-        mShape.setFillColor(sf::Color::Magenta); // Health items as magenta
+        mShape.setFillColor(sf::Color::Magenta); // Health items as magenta squares
     }
 
     // Items fall down slowly

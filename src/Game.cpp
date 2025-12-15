@@ -306,11 +306,42 @@ void Game::update(sf::Time deltaTime) {
         spell->update(deltaTime);
     }
 
+    // Check for Boss phase completion drops
+    if (mActiveBoss && mActiveBoss->checkPhaseCompletion()) {
+        DropData drops = mActiveBoss->getPhaseDrops();
+        auto spawnItem = [&](Item::Type type, int count) {
+            for (int i = 0; i < count; ++i) {
+                float offsetX = static_cast<float>(rand() % 61 - 30);
+                float offsetY = static_cast<float>(rand() % 61 - 30);
+                mItems.push_back(std::make_unique<Item>(type, mActiveBoss->getPosition().x + offsetX, mActiveBoss->getPosition().y + offsetY));
+            }
+        };
+        spawnItem(Item::Power, drops.powerItems);
+        spawnItem(Item::Score, drops.scoreItems);
+    }
+
     // Remove destroyed enemies and items
     mEnemies.erase(std::remove_if(mEnemies.begin(), mEnemies.end(),
         [this](const std::unique_ptr<Enemy>& e) {
             bool destroyed = e->isDestroyed() || e->getPosition().y > GameHeight + 50.f;
             if (destroyed && e.get() == mActiveBoss) {
+                // Boss Final Death Drops
+                int powerDrops = 50;
+                int scoreDrops = 50;
+                
+                auto spawnItem = [&](Item::Type type, int count) {
+                    for (int i = 0; i < count; ++i) {
+                        float offsetX = static_cast<float>(rand() % 101 - 50);
+                        float offsetY = static_cast<float>(rand() % 101 - 50);
+                        mItems.push_back(std::make_unique<Item>(type, e->getPosition().x + offsetX, e->getPosition().y + offsetY));
+                    }
+                };
+
+                spawnItem(Item::Power, powerDrops);
+                spawnItem(Item::Score, scoreDrops);
+                spawnItem(Item::Spell, 1);
+                spawnItem(Item::Health, 1);
+
                 mActiveBoss = nullptr;
             }
             return destroyed;
@@ -457,6 +488,16 @@ void Game::render() {
         // Let's put timer near the boss for better visibility or top right
         bossTimerText.setPosition(GameWidth - 50.f, 35.f);
         mWindow.draw(bossTimerText);
+
+        // Boss Position Indicator (Bottom)
+        sf::ConvexShape indicator;
+        indicator.setPointCount(3);
+        indicator.setPoint(0, sf::Vector2f(0.f, 0.f));
+        indicator.setPoint(1, sf::Vector2f(10.f, 10.f));
+        indicator.setPoint(2, sf::Vector2f(-10.f, 10.f));
+        indicator.setFillColor(sf::Color(200, 0, 0, 200)); // Red
+        indicator.setPosition(mActiveBoss->getPosition().x, GameHeight - 10.f);
+        mWindow.draw(indicator);
     }
 
     // Draw UI Area (Sidebar)
@@ -561,6 +602,14 @@ void Game::checkCollisions() {
                             break;
                     }
 
+                    // Boss specific drops (Final death)
+                    if (enemy.get() == mActiveBoss) {
+                        powerDrops = 50; // Huge drop
+                        scoreDrops = 50;
+                        dropSpell = true;
+                        dropHealth = true;
+                    }
+
                     auto spawnItem = [&](Item::Type type) {
                         float offsetX = static_cast<float>(rand() % 41 - 20);
                         float offsetY = static_cast<float>(rand() % 41 - 20);
@@ -657,6 +706,14 @@ void Game::checkCollisions() {
                             dropSpell = true; 
                             if (rand() % 5 == 0) dropHealth = true; 
                             break;
+                    }
+
+                    // Boss specific drops (Final death)
+                    if (enemy.get() == mActiveBoss) {
+                        powerDrops = 50; // Huge drop
+                        scoreDrops = 50;
+                        dropSpell = true;
+                        dropHealth = true;
                     }
 
                     auto spawnItem = [&](Item::Type type) {
