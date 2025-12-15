@@ -1,0 +1,27 @@
+# Level 1 Configuration
+# Format: Time(sec) Command Args...
+
+# Wave 1 - Basic Enemies from left
+1.0 SPAWN BASIC 100 -20
+1.0 SPAWN BASIC 150 -50
+1.0 SPAWN BASIC 200 -80
+
+# Wave 2 - Basic Enemies from right
+3.0 SPAWN BASIC 500 -20
+3.0 SPAWN BASIC 450 -50
+3.0 SPAWN BASIC 400 -80
+
+# Wave 3 - Tank Enemy (Center)
+6.0 SPAWN TANK 300 -40
+9.0 SPAWN BASIC 400 -40
+9.0 SPAWN BASIC 200 -40
+
+# Wave 4 - Snipers
+12.0 SPAWN SNIPER 100 -20
+12.5 SPAWN SNIPER 200 -20
+13.0 SPAWN SNIPER 300 -20
+13.5 SPAWN SNIPER 400 -20
+14.0 SPAWN SNIPER 500 -20
+
+# Boss Spawn (ID 1)
+20.0 BOSS 1

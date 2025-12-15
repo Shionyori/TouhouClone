@@ -8,10 +8,18 @@
 #include "Item.h"
 #include "Spell.h"
 
+class Boss; // Forward declaration
+class LevelManager; // Forward declaration
+
 class Game {
 public:
     Game();
+    ~Game();
     void run();
+    
+    // Methods for LevelManager to control the game
+    void spawnEnemy(Enemy::Type type, float x, float y);
+    void spawnBoss(std::unique_ptr<Boss> boss);
 
 private:
     void processEvents();
@@ -25,8 +33,10 @@ private:
 
     sf::RenderWindow mWindow;
     std::unique_ptr<Player> mPlayer;
+    std::unique_ptr<LevelManager> mLevelManager; // Add LevelManager
     std::vector<Bullet> mBullets;
     std::vector<std::unique_ptr<Enemy>> mEnemies;
+    Boss* mActiveBoss; // Pointer to the active boss (if any) for UI
     std::vector<std::unique_ptr<Item>> mItems;
     std::vector<std::unique_ptr<Spell>> mSpells;
     

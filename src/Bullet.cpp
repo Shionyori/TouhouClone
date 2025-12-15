@@ -31,6 +31,7 @@ void Bullet::update(sf::Time deltaTime) {
 }
 
 void Bullet::draw(sf::RenderWindow& window) const {
+    if (!mIsActive) return;
     window.draw(mShape);
 }
 

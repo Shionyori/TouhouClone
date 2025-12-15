@@ -120,6 +120,10 @@ void Enemy::draw(sf::RenderWindow& window) const {
     window.draw(mShape);
 }
 
+void Enemy::drawHitbox(sf::RenderWindow& window) const {
+    window.draw(mHitbox);
+}
+
 bool Enemy::isDestroyed() const {
     return mHitpoints <= 0;
 }

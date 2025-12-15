@@ -1,4 +1,6 @@
 #include "Game.h"
+#include "LevelManager.h"
+#include "Boss.h"
 #include <iostream>
 #include <algorithm>
 #include <cmath>
@@ -19,7 +21,12 @@ Game::Game()
 , mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
 , mPlayerBulletDamage(1) // Default damage
+, mActiveBoss(nullptr)
 {
+    // Initialize Level Manager
+    mLevelManager = std::make_unique<LevelManager>(*this);
+    mLevelManager->loadLevel(1);
+
     // Initialize Player
     mPlayer = std::make_unique<Player>();
     mPlayer->setPosition(GameWidth / 2.f, GameHeight - 100.f);
@@ -88,6 +95,8 @@ Game::Game()
                             textRect.top + textRect.height / 2.0f);
     mGameOverText.setPosition(GameWidth / 2.0f, GameHeight / 2.0f);
 }
+
+Game::~Game() = default;
 
 void Game::run() {
     sf::Clock clock;
@@ -207,6 +216,10 @@ void Game::update(sf::Time deltaTime) {
 
     // Update Level Time and Score
     mLevelTime += deltaTime;
+    
+    // Update Level Manager
+    mLevelManager->update(deltaTime);
+    
     static float scoreAccumulator = 0.f;
     scoreAccumulator += deltaTime.asSeconds() * 10.f; // 10 points per second
     if (scoreAccumulator >= 1.f) {
@@ -244,12 +257,43 @@ void Game::update(sf::Time deltaTime) {
         }), mBullets.end());
 
     // spawn enemies
-    spawnEnemies(deltaTime);
+    // spawnEnemies(deltaTime); // Disabled random spawning in favor of LevelManager
 
     // update enemies
     for (auto& enemy : mEnemies) {
         enemy->update(deltaTime);
         enemy->tryShoot(deltaTime, mBullets, mPlayer->getPosition());
+    }
+
+    // Check for Boss Phase Completion (Moved from collision loop to handle timeouts too)
+    if (mActiveBoss) {
+        // Check if boss is destroyed OR phase completed
+        if (mActiveBoss->checkPhaseCompletion() || (mActiveBoss->isDestroyed() && mActiveBoss->getRemainingLives() == 0)) {
+            // Clear all enemy bullets
+            for (auto& b : mBullets) {
+                if (b.isEnemyBullet()) {
+                    b.destroy(); 
+                }
+            }
+
+            // Only drop items if not fully destroyed (or handle final drops differently if needed)
+            if (!mActiveBoss->isDestroyed()) {
+                // Boss phase defeated, drop items based on boss config
+                DropData drops = mActiveBoss->getPhaseDrops();
+                
+                auto spawnItem = [&](Item::Type type) {
+                    float offsetX = static_cast<float>(rand() % 61 - 30);
+                    float offsetY = static_cast<float>(rand() % 61 - 30);
+                    mItems.push_back(std::make_unique<Item>(type, mActiveBoss->getPosition().x + offsetX, mActiveBoss->getPosition().y + offsetY));
+                };
+                
+                for (int i = 0; i < drops.powerItems; ++i) spawnItem(Item::Power);
+                for (int i = 0; i < drops.scoreItems; ++i) spawnItem(Item::Score);
+                
+                // Bonus score for phase clear
+                mScore += drops.scoreBonus;
+            }
+        }
     }
 
     // update items
@@ -264,8 +308,12 @@ void Game::update(sf::Time deltaTime) {
 
     // Remove destroyed enemies and items
     mEnemies.erase(std::remove_if(mEnemies.begin(), mEnemies.end(),
-        [](const std::unique_ptr<Enemy>& e) {
-            return e->isDestroyed() || e->getPosition().y > GameHeight + 50.f;
+        [this](const std::unique_ptr<Enemy>& e) {
+            bool destroyed = e->isDestroyed() || e->getPosition().y > GameHeight + 50.f;
+            if (destroyed && e.get() == mActiveBoss) {
+                mActiveBoss = nullptr;
+            }
+            return destroyed;
         }), mEnemies.end());
 
     mItems.erase(std::remove_if(mItems.begin(), mItems.end(),
@@ -324,6 +372,7 @@ void Game::render() {
     // Draw Enemies
     for (const auto& enemy : mEnemies) {
         enemy->draw(mWindow);
+        // enemy->drawHitbox(mWindow); // Debug: Draw hitbox
     }
     
     // Draw Player
@@ -334,11 +383,83 @@ void Game::render() {
         bullet.draw(mWindow);
     }
 
+    // Draw Game Over Text
     if (mIsGameOver) {
         mWindow.draw(mGameOverText);
     }
 
-    // Draw UI Area
+    // Draw Boss UI (Overlay on Game View)
+    if (mActiveBoss && !mActiveBoss->isDestroyed()) {
+        mWindow.setView(mGameView); // Switch to Game View for Boss UI overlay
+        
+        // Boss Health Bar (Top)
+        float hpPercent = mActiveBoss->getHealthPercentage();
+        float splitPoint = mActiveBoss->getHealthBarSplitPoint();
+        float barWidth = GameWidth - 40.f;
+        
+        // Background
+        sf::RectangleShape hpBarBg(sf::Vector2f(barWidth, 8.f));
+        hpBarBg.setPosition(20.f, 20.f);
+        hpBarBg.setFillColor(sf::Color(100, 0, 0, 150));
+        mWindow.draw(hpBarBg);
+
+        // Foreground
+        sf::RectangleShape hpBar(sf::Vector2f(barWidth * hpPercent, 8.f));
+        hpBar.setPosition(20.f, 20.f);
+        hpBar.setFillColor(sf::Color::Red);
+        mWindow.draw(hpBar);
+
+        // Separator Line (Visual split between Spell and Non-Spell)
+        sf::RectangleShape separator(sf::Vector2f(2.f, 8.f));
+        separator.setPosition(20.f + barWidth * splitPoint, 20.f);
+        separator.setFillColor(sf::Color::White);
+        mWindow.draw(separator);
+        
+        // Remaining Lives (Circles below bar)
+        int lives = mActiveBoss->getRemainingLives();
+        for (int i = 0; i < lives; ++i) {
+            sf::CircleShape lifeDot(4.f);
+            lifeDot.setFillColor(sf::Color::Red);
+            lifeDot.setPosition(20.f + i * 12.f, 32.f);
+            mWindow.draw(lifeDot);
+        }
+
+        // Spell Card Name (Top Left)
+        if (mActiveBoss->isSpellCardActive()) {
+            sf::Text spellNameText;
+            spellNameText.setFont(mFont);
+            spellNameText.setString(mActiveBoss->getCurrentSpellName());
+            spellNameText.setCharacterSize(18);
+            spellNameText.setFillColor(sf::Color::White);
+            spellNameText.setOutlineColor(sf::Color::Black);
+            spellNameText.setOutlineThickness(1.f);
+            spellNameText.setPosition(20.f, 40.f);
+            
+            // Left align
+            spellNameText.setOrigin(0.f, 0.f);
+            
+            mWindow.draw(spellNameText);
+        }
+
+        // Timer (Top Right)
+        sf::Text bossTimerText;
+        bossTimerText.setFont(mFont);
+        char timerBuf[16];
+        snprintf(timerBuf, sizeof(timerBuf), "%.0f", mActiveBoss->getRemainingTime());
+        bossTimerText.setString(timerBuf);
+        bossTimerText.setCharacterSize(24);
+        bossTimerText.setFillColor(sf::Color::White);
+        bossTimerText.setOutlineColor(sf::Color::Black);
+        bossTimerText.setOutlineThickness(1.f);
+        bossTimerText.setPosition(GameWidth - 40.f, 20.f); // Near HP bar
+        // mWindow.draw(bossTimerText); // Timer is usually near the boss or top right
+        
+        // Let's put timer near the boss for better visibility or top right
+        bossTimerText.setPosition(GameWidth - 50.f, 35.f);
+        mWindow.draw(bossTimerText);
+    }
+
+    // Draw UI Area (Sidebar)
     mWindow.setView(mUiView);
     mWindow.draw(mSidebarBackground);
     mWindow.draw(mHiScoreText);
@@ -419,6 +540,8 @@ void Game::checkCollisions() {
                 enemy->takeDamage(bullet.getDamage());
                 bullet.destroy();
                 
+
+
                 if (enemy->isDestroyed()) {
                     mScore += 100 * (enemy->getType() + 1);
                     
@@ -510,7 +633,12 @@ void Game::checkCollisions() {
         for (auto& enemy : mEnemies) {
             if (enemy->isDestroyed()) continue;
             if (spellBounds.intersects(enemy->getBounds())) {
-                enemy->takeDamage(5); // Damage per frame
+                int damage = 5;
+                // Reduce damage to Boss during Spell Card phase (Bomb resistance)
+                if (mActiveBoss && enemy.get() == mActiveBoss && mActiveBoss->isSpellCardActive()) {
+                    damage = 2; 
+                }
+                enemy->takeDamage(damage); // Damage per frame
                 
                 if (enemy->isDestroyed()) {
                     mScore += 100 * (enemy->getType() + 1);
@@ -586,6 +714,18 @@ void Game::resetGame() {
     mEnemies.clear();
     mBullets.clear();
     mItems.clear();
+    mActiveBoss = nullptr;
+    mLevelManager->reset(); // Reset Level Manager
+    mLevelManager->loadLevel(1); // Reload Level 1
+}
+
+void Game::spawnEnemy(Enemy::Type type, float x, float y) {
+    mEnemies.push_back(std::make_unique<Enemy>(type, x, y));
+}
+
+void Game::spawnBoss(std::unique_ptr<Boss> boss) {
+    mActiveBoss = boss.get();
+    mEnemies.push_back(std::move(boss));
     mSpells.clear();
     mSpawnTimer = sf::Time::Zero;
     mFireTimer = sf::Time::Zero;
