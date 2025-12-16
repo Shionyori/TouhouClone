@@ -64,6 +64,7 @@ private:
 
     // 简单的生成子弹计时器
     sf::Time mFireTimer;
+    sf::Time mHomingFireTimer;
     sf::Time mSpawnTimer;
     
     static const float PlayerSpeed;

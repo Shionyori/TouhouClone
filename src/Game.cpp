@@ -16,6 +16,7 @@ Game::Game()
 : mWindow(sf::VideoMode(static_cast<int>((GameWidth + UiWidth) * 1.5f), static_cast<int>(GameHeight * 1.5f)), "Touhou Clone - C++ SFML")
 , mPlayer(nullptr) 
 , mFireTimer(sf::Time::Zero)
+, mHomingFireTimer(sf::Time::Zero)
 , mSpawnTimer(sf::Time::Zero)
 , mScore(0)
 , mHiScore(0)
@@ -175,45 +176,88 @@ void Game::handleInput() {
 
     // player shooting
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Z) && !mPlayer->isSpellActive()) {
+        sf::Vector2f pos = mPlayer->getPosition();
+        float power = mPlayer->getPower();
+        
+        int baseDamage = mPlayerBulletDamage;
+        if (power >= 5.0f) {
+            baseDamage += 1; // Level 5 damage up
+        }
+
+        // Straight Bullets (Main Gun) - Always 2 streams
         if (mFireTimer <= sf::Time::Zero) {
-
-            sf::Vector2f pos = mPlayer->getPosition();
-            float power = mPlayer->getPower();
+            float offsetX = isFocused ? 8.f : 12.f;
+            mBullets.push_back(Bullet(sf::Vector2f(pos.x - offsetX, pos.y), sf::Vector2f(0.f, -900.f), false, baseDamage, Bullet::Type::Straight));
+            mBullets.push_back(Bullet(sf::Vector2f(pos.x + offsetX, pos.y), sf::Vector2f(0.f, -900.f), false, baseDamage, Bullet::Type::Straight));
             
-            int baseDamage = mPlayerBulletDamage;
-            int optionDamage = baseDamage;
+            mFireTimer = sf::seconds(0.08f);
+        }
+
+        // Homing Bullets
+        if (mHomingFireTimer <= sf::Time::Zero) {
+            int homingCount = 0;
+            // Level 1 (1.0-1.99): 1 homing
+            // Level 2 (2.0-2.99): 2 homing
+            // Level 3 (3.0-3.99): 3 homing
+            // Level 4+ (4.0+): 4 homing
             
-            // Damage scaling for high power (Level 4 & 5)
-            if (power >= 3.0f) optionDamage += 1; // Options get stronger
-            if (power >= 5.0f) {
-                baseDamage += 1; // Main gun gets stronger
-            }
+            if (power >= 1.0f && power < 2.0f) homingCount = 1;
+            else if (power >= 2.0f && power < 3.0f) homingCount = 2;
+            else if (power >= 3.0f && power < 4.0f) homingCount = 3;
+            else if (power >= 4.0f) homingCount = 4;
 
-            // Main Gun (Always active)
-            mBullets.push_back(Bullet(pos, sf::Vector2f(0.f, -900.f), false, baseDamage));
+            if (homingCount > 0) {
+                int homingDamage = baseDamage; 
+                float speed = 600.f;
+                float homingInterval = 0.2f;
 
-            // Options (Sub-weapons) - Max 5 streams
-            if (power >= 2.0f) {
-                // Option Pair 1 (Inner)
-                float offsetX = isFocused ? 10.f : 20.f;
-                float offsetY = isFocused ? 0.f : 10.f;
-                float speedX = isFocused ? 0.f : -100.f; // Spread in normal mode
+                // Define positions based on count and focus mode
+                std::vector<sf::Vector2f> offsets;
                 
-                mBullets.push_back(Bullet(sf::Vector2f(pos.x - offsetX, pos.y + offsetY), sf::Vector2f(speedX, -900.f), false, optionDamage));
-                mBullets.push_back(Bullet(sf::Vector2f(pos.x + offsetX, pos.y + offsetY), sf::Vector2f(-speedX, -900.f), false, optionDamage));
-            }
+                if (isFocused) {
+                    // Concentrated positions (Forward focused)
+                    if (homingCount == 1) {
+                        offsets.push_back(sf::Vector2f(0.f, -15.f));
+                    } else if (homingCount == 2) {
+                        offsets.push_back(sf::Vector2f(-12.f, -10.f));
+                        offsets.push_back(sf::Vector2f(12.f, -10.f));
+                    } else if (homingCount == 3) {
+                        offsets.push_back(sf::Vector2f(-18.f, -5.f));
+                        offsets.push_back(sf::Vector2f(0.f, -20.f));
+                        offsets.push_back(sf::Vector2f(18.f, -5.f));
+                    } else if (homingCount == 4) {
+                        offsets.push_back(sf::Vector2f(-24.f, 0.f));
+                        offsets.push_back(sf::Vector2f(-10.f, -15.f));
+                        offsets.push_back(sf::Vector2f(10.f, -15.f));
+                        offsets.push_back(sf::Vector2f(24.f, 0.f));
+                    }
+                } else {
+                    // Dispersed positions (Wider spread)
+                    if (homingCount == 1) {
+                        offsets.push_back(sf::Vector2f(0.f, -20.f));
+                    } else if (homingCount == 2) {
+                        offsets.push_back(sf::Vector2f(-35.f, 0.f));
+                        offsets.push_back(sf::Vector2f(35.f, 0.f));
+                    } else if (homingCount == 3) {
+                        offsets.push_back(sf::Vector2f(-45.f, 10.f));
+                        offsets.push_back(sf::Vector2f(0.f, -30.f));
+                        offsets.push_back(sf::Vector2f(45.f, 10.f));
+                    } else if (homingCount == 4) {
+                        offsets.push_back(sf::Vector2f(-60.f, 20.f));
+                        offsets.push_back(sf::Vector2f(-25.f, -10.f));
+                        offsets.push_back(sf::Vector2f(25.f, -10.f));
+                        offsets.push_back(sf::Vector2f(60.f, 20.f));
+                    }
+                }
 
-            if (power >= 4.0f) {
-                // Option Pair 2 (Outer)
-                float offsetX = isFocused ? 20.f : 45.f;
-                float offsetY = isFocused ? 5.f : 20.f;
-                float speedX = isFocused ? 0.f : -300.f; // Wider spread in normal mode
-
-                mBullets.push_back(Bullet(sf::Vector2f(pos.x - offsetX, pos.y + offsetY), sf::Vector2f(speedX, -900.f), false, optionDamage));
-                mBullets.push_back(Bullet(sf::Vector2f(pos.x + offsetX, pos.y + offsetY), sf::Vector2f(-speedX, -900.f), false, optionDamage));
+                for (const auto& offset : offsets) {
+                    // Initial velocity with slight spread based on offset x
+                    float spreadX = isFocused ? offset.x * 1.0f : offset.x * 3.0f; 
+                    mBullets.push_back(Bullet(pos + offset, sf::Vector2f(spreadX, -speed), false, homingDamage, Bullet::Type::Homing));
+                }
+                
+                mHomingFireTimer = sf::seconds(homingInterval);
             }
-            
-            mFireTimer = sf::seconds(0.1f); // Fire rate
         }
     }
 }
@@ -249,9 +293,60 @@ void Game::update(sf::Time deltaTime) {
 
     // update fire timer
     mFireTimer -= deltaTime;
+    mHomingFireTimer -= deltaTime;
     
     // update bullets
     for (auto& bullet : mBullets) {
+        if (bullet.getType() == Bullet::Type::Homing && !bullet.isEnemyBullet()) {
+            // Find nearest enemy
+            Entity* nearestEnemy = nullptr;
+            float minDistanceSq = std::numeric_limits<float>::max();
+            sf::Vector2f bulletPos = bullet.getPosition();
+
+            // Check normal enemies
+            for (auto& enemy : mEnemies) {
+                if (enemy->isDestroyed()) continue;
+                if (enemy->getPosition().y < 0) continue; // Don't target off-screen enemies
+
+                float dx = enemy->getPosition().x - bulletPos.x;
+                float dy = enemy->getPosition().y - bulletPos.y;
+                float distSq = dx*dx + dy*dy;
+                if (distSq < minDistanceSq) {
+                    minDistanceSq = distSq;
+                    nearestEnemy = enemy.get();
+                }
+            }
+            
+            // Check Boss (Boss is also in mEnemies, but mActiveBoss pointer is handy if we treat it special)
+            // Since Boss is in mEnemies, the loop above covers it.
+            // However, if Boss has multiple parts or we want to prioritize it, we can check.
+            // For now, nearest is fine.
+
+            if (nearestEnemy) {
+                sf::Vector2f targetPos = nearestEnemy->getPosition();
+                sf::Vector2f direction = targetPos - bulletPos;
+                float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
+                if (length > 0) {
+                    direction /= length;
+                    float speed = 800.f; // Homing speed
+                    
+                    // Smooth turn
+                    sf::Vector2f currentVel = bullet.getVelocity();
+                    
+                    // Lerp for curve
+                    float turnRate = 10.0f * deltaTime.asSeconds(); // Adjust turn rate
+                    sf::Vector2f newVel = currentVel + (direction * speed - currentVel) * turnRate;
+                    
+                    // Normalize to maintain speed
+                    float newSpeed = std::sqrt(newVel.x * newVel.x + newVel.y * newVel.y);
+                    if (newSpeed > 0) {
+                        newVel = (newVel / newSpeed) * speed;
+                    }
+                    
+                    bullet.setVelocity(newVel);
+                }
+            }
+        }
         bullet.update(deltaTime);
     }
 

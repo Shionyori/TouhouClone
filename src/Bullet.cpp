@@ -1,8 +1,9 @@
 #include "Bullet.h"
 
-Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int damage) 
+Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int damage, Type type) 
 : mIsEnemy(isEnemy)
 , mDamage(damage)
+, mType(type)
 , mIsActive(true)
 , mIsGrazed(false)
 , mHitboxRadius(2.f) // Smaller hitbox radius
@@ -16,7 +17,11 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int d
         mShape.setOutlineThickness(2.f);
         mShape.setOutlineColor(sf::Color(255, 200, 200)); // Light red/white outline
     } else {
-        mShape.setFillColor(sf::Color(255, 255, 150, 200)); // Pale yellow with slight transparency
+        if (mType == Type::Homing) {
+            mShape.setFillColor(sf::Color(100, 255, 100, 200)); // Greenish for homing
+        } else {
+            mShape.setFillColor(sf::Color(255, 255, 150, 200)); // Pale yellow with slight transparency
+        }
     }
     mShape.setOrigin(5.f, 5.f); // Center origin
     mShape.setPosition(position);
