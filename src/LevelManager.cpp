@@ -17,8 +17,18 @@ void LevelManager::loadLevel(int levelNumber) {
     mCurrentTime = sf::Time::Zero;
     mCurrentEventIndex = 0;
     
-    std::string filename = "assets/levels/level" + std::to_string(levelNumber) + ".txt";
-    loadLevelFromFile(filename);
+    // 优先尝试读取源码目录下的文件（开发调试用）
+    std::string sourcePath = "D:/Project/TouhouClone/assets/levels/level" + std::to_string(levelNumber) + ".txt";
+    std::string relativePath = "assets/levels/level" + std::to_string(levelNumber) + ".txt";
+    
+    std::ifstream f(sourcePath);
+    if (f.good()) {
+        std::cout << "Loading level from source path: " << sourcePath << std::endl;
+        loadLevelFromFile(sourcePath);
+    } else {
+        std::cout << "Loading level from relative path: " << relativePath << std::endl;
+        loadLevelFromFile(relativePath);
+    }
 }
 
 void LevelManager::update(sf::Time deltaTime) {

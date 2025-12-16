@@ -4,6 +4,7 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int d
 : mIsEnemy(isEnemy)
 , mDamage(damage)
 , mIsActive(true)
+, mIsGrazed(false)
 , mHitboxRadius(2.f) // Smaller hitbox radius
 {
     setPosition(position);

@@ -4,6 +4,7 @@
 #include <iostream>
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 const float Game::PlayerSpeed = 300.f;
 const sf::Time Game::TimePerFrame = sf::seconds(1.f / 60.f);
@@ -18,6 +19,7 @@ Game::Game()
 , mSpawnTimer(sf::Time::Zero)
 , mScore(0)
 , mHiScore(0)
+, mGrazeCount(0)
 , mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
 , mPlayerBulletDamage(1) // Default damage
@@ -80,10 +82,15 @@ Game::Game()
     mPowerText.setFillColor(sf::Color::Red);
     mPowerText.setPosition(10.f, 180.f);
 
+    mGrazeText.setFont(mFont);
+    mGrazeText.setCharacterSize(20);
+    mGrazeText.setFillColor(sf::Color::White);
+    mGrazeText.setPosition(10.f, 220.f);
+
     mTimeText.setFont(mFont);
     mTimeText.setCharacterSize(20);
     mTimeText.setFillColor(sf::Color::White);
-    mTimeText.setPosition(10.f, 220.f);
+    mTimeText.setPosition(10.f, 260.f);
 
     mGameOverText.setFont(mFont);
     mGameOverText.setCharacterSize(50);
@@ -376,6 +383,8 @@ void Game::updateStatistics(sf::Time deltaTime) {
     snprintf(buffer, sizeof(buffer), "Power: %.2f", mPlayer->getPower());
     mPowerText.setString(buffer);
 
+    mGrazeText.setString("Graze: " + std::to_string(mGrazeCount));
+
     // Format time
     int totalSeconds = static_cast<int>(mLevelTime.asSeconds());
     int minutes = totalSeconds / 60;
@@ -508,6 +517,7 @@ void Game::render() {
     mWindow.draw(mLivesText);
     mWindow.draw(mBombsText);
     mWindow.draw(mPowerText);
+    mWindow.draw(mGrazeText);
     mWindow.draw(mTimeText);
 
     mWindow.display();
@@ -581,8 +591,6 @@ void Game::checkCollisions() {
                 enemy->takeDamage(bullet.getDamage());
                 bullet.destroy();
                 
-
-
                 if (enemy->isDestroyed()) {
                     mScore += 100 * (enemy->getType() + 1);
                     
@@ -628,12 +636,32 @@ void Game::checkCollisions() {
     }
 
     // Check collision between Player and Enemy Bullets
+    float grazeDistance = 15.f; // Distance to trigger graze
+    sf::Vector2f playerPos = mPlayer->getPosition();
+
     for (auto& bullet : mBullets) {
         if (!bullet.isEnemyBullet()) continue;
         if (!bullet.isActive()) continue;
         
         // Skip if bullet is already "removed" (off screen)
         if (bullet.getPosition().x < -50.f) continue;
+
+        // Graze Check
+        if (!bullet.isGrazed()) {
+            sf::Vector2f bulletPos = bullet.getPosition();
+            float dx = playerPos.x - bulletPos.x;
+            float dy = playerPos.y - bulletPos.y;
+            float distSq = dx*dx + dy*dy;
+            
+            // Simple distance check (assuming circular hitboxes for graze)
+            // Player radius ~3, Bullet radius ~2. Graze radius ~20 total
+            if (distSq < (grazeDistance + 5.f) * (grazeDistance + 5.f)) {
+                bullet.graze();
+                mGrazeCount++;
+                mScore += 500; // Points for graze
+                // Play graze sound if available
+            }
+        }
 
         if (playerHitbox.intersects(bullet.getBounds())) {
             if (mPlayer->isSpellActive() || mPlayer->isInvincible()) {
@@ -764,6 +792,7 @@ void Game::checkCollisions() {
 void Game::resetGame() {
     mIsGameOver = false;
     mScore = 0;
+    mGrazeCount = 0;
     mPlayer->setLives(3);
     mPlayer->setSpells(2);
     mPlayer->setPower(1.0f); // Reset power to 1.0 on new game

@@ -18,10 +18,14 @@ public:
     bool isActive() const { return mIsActive; }
     void destroy() { mIsActive = false; }
 
+    bool isGrazed() const { return mIsGrazed; }
+    void graze() { mIsGrazed = true; }
+
 private:
     sf::CircleShape mShape;
     float mHitboxRadius;
     bool mIsEnemy;
     int mDamage;
     bool mIsActive;
+    bool mIsGrazed;
 };

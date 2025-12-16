@@ -47,6 +47,7 @@ private:
     sf::Text mLivesText;
     sf::Text mBombsText;
     sf::Text mPowerText;
+    sf::Text mGrazeText;
     sf::Text mTimeText;
     sf::Text mGameOverText;
     sf::RectangleShape mSidebarBackground;
@@ -56,6 +57,7 @@ private:
     // Game State
     int mHiScore;
     int mScore;
+    int mGrazeCount;
     sf::Time mLevelTime;
     bool mIsGameOver;
     int mPlayerBulletDamage; // Variable for player bullet damage
