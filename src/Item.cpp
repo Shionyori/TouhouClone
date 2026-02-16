@@ -2,6 +2,9 @@
 
 Item::Item(Type type, float x, float y)
 : mType(type)
+, mIsActive(true)
+, mIsAttracting(false)
+, mIsCollecting(false)
 {
     setPosition(x, y);
     
@@ -29,11 +32,13 @@ Item::Item(Type type, float x, float y)
 }
 
 void Item::update(sf::Time deltaTime) {
+    if (!mIsActive) return;
     Entity::update(deltaTime);
     mShape.setPosition(getPosition());
 }
 
 void Item::draw(sf::RenderWindow& window) const {
+    if (!mIsActive) return;
     window.draw(mShape);
 }
 
@@ -43,4 +48,31 @@ sf::FloatRect Item::getBounds() const {
 
 Item::Type Item::getType() const {
     return mType;
+}
+
+bool Item::isActive() const {
+    return mIsActive;
+}
+
+bool Item::isAttracting() const {
+    return mIsAttracting;
+}
+
+bool Item::isCollecting() const {
+    return mIsCollecting;
+}
+
+void Item::startAttracting() {
+    if (!mIsActive) return;
+    mIsAttracting = true;
+}
+
+void Item::startCollecting() {
+    if (!mIsActive) return;
+    mIsCollecting = true;
+    mIsAttracting = true;
+}
+
+void Item::deactivate() {
+    mIsActive = false;
 }

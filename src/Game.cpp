@@ -402,12 +402,26 @@ void Game::update(sf::Time deltaTime) {
     const float itemAutoCollectLine = 160.f;
     const bool isAutoCollecting = mPlayer->getPosition().y <= itemAutoCollectLine;
     for (auto& item : mItems) {
+        if (!item->isActive()) continue;
+
         if (isAutoCollecting) {
+            item->startAttracting();
+        }
+
+        if (item->isAttracting()) {
             sf::Vector2f toPlayer = mPlayer->getPosition() - item->getPosition();
             float length = std::sqrt(toPlayer.x * toPlayer.x + toPlayer.y * toPlayer.y);
             if (length > 0.001f) {
                 sf::Vector2f direction = toPlayer / length;
-                float pullSpeed = std::min(700.f, 320.f + length * 2.2f);
+                float typeFactor = 1.0f;
+                if (item->getType() == Item::Power) typeFactor = 1.15f;
+                else if (item->getType() == Item::Score) typeFactor = 1.0f;
+                else if (item->getType() == Item::Spell) typeFactor = 0.9f;
+                else if (item->getType() == Item::Health) typeFactor = 0.85f;
+
+                float baseSpeed = item->isCollecting() ? 950.f : 420.f;
+                float pullSpeed = std::min(item->isCollecting() ? 1200.f : 760.f, baseSpeed + length * (item->isCollecting() ? 3.2f : 1.9f));
+                pullSpeed *= typeFactor;
                 item->setVelocity(direction * pullSpeed);
             }
         } else {
@@ -453,7 +467,9 @@ void Game::update(sf::Time deltaTime) {
 
     mItems.erase(std::remove_if(mItems.begin(), mItems.end(),
         [](const std::unique_ptr<Item>& i) {
-            return i->getPosition().y > GameHeight + 50.f;
+            if (!i->isActive()) return true;
+            sf::Vector2f pos = i->getPosition();
+            return pos.y > GameHeight + 120.f || pos.y < -220.f || pos.x < -220.f || pos.x > GameWidth + 220.f;
         }), mItems.end());
 
     mSpells.erase(std::remove_if(mSpells.begin(), mSpells.end(),
@@ -644,6 +660,41 @@ void Game::checkCollisions() {
     // Player collision with Enemies
     sf::FloatRect playerHitbox = mPlayer->getHitboxBounds();
 
+    auto handlePlayerMiss = [&]() -> bool {
+        int lives = mPlayer->getLives();
+        if (lives > 0) {
+            float previousPower = mPlayer->getPower();
+            float targetPower = 3.0f;
+            float lostPower = std::max(0.0f, previousPower - targetPower);
+
+            mPlayer->setLives(lives - 1);
+            mPlayer->setPower(targetPower);
+            mPlayer->setSpells(2);
+            mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
+            mPlayer->setInvincible(sf::seconds(3.0f));
+
+            int droppedPowerItems = std::clamp(static_cast<int>(lostPower / 0.05f), 0, 24);
+            sf::Vector2f center = mPlayer->getPosition();
+            for (int i = 0; i < droppedPowerItems; ++i) {
+                auto dropped = std::make_unique<Item>(Item::Power, center.x, center.y - 10.f);
+                float vx = static_cast<float>((rand() % 401) - 200);
+                float vy = -static_cast<float>(180 + (rand() % 120));
+                dropped->setVelocity(vx, vy);
+                mItems.push_back(std::move(dropped));
+            }
+
+            for (auto& b : mBullets) {
+                if (b.isEnemyBullet() && b.getPosition().y > GameHeight / 2.f) {
+                    b.destroy();
+                }
+            }
+            return true;
+        }
+
+        mIsGameOver = true;
+        return true;
+    };
+
     for (auto& enemy : mEnemies) {
         if (enemy->isDestroyed()) continue;
         
@@ -655,26 +706,7 @@ void Game::checkCollisions() {
                 // Invincible
             } else {
                 enemy->takeDamage(100); // Destroy enemy
-                
-                // Player takes damage
-                int lives = mPlayer->getLives();
-                if (lives > 0) {
-                    mPlayer->setLives(lives - 1);
-                    mPlayer->setPower(3.0f); // Reset power to 3.0 on death
-                    mPlayer->setSpells(2);
-                    mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
-                    mPlayer->setInvincible(sf::seconds(3.0f)); // 3 seconds invincibility
-
-                    // Clear bullets in the lower half of the screen
-                    for (auto& b : mBullets) {
-                        if (b.isEnemyBullet() && b.getPosition().y > GameHeight / 2.f) {
-                            b.destroy();
-                        }
-                    }
-                    return;
-                } else {
-                    mIsGameOver = true;
-                }
+                if (handlePlayerMiss()) return;
             }
         }
         
@@ -765,25 +797,7 @@ void Game::checkCollisions() {
                 // Invincible, destroy bullet
                 bullet.destroy();
             } else {
-                // Player takes damage
-                int lives = mPlayer->getLives();
-                if (lives > 0) {
-                    mPlayer->setLives(lives - 1);
-                    mPlayer->setPower(3.0f); // Reset power to 3.0 on death
-                    mPlayer->setSpells(2); // Reset spells to 2
-                    mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
-                    mPlayer->setInvincible(sf::seconds(3.0f)); // 3 seconds invincibility
-
-                    // Clear bullets in the lower half of the screen
-                    for (auto& b : mBullets) {
-                        if (b.isEnemyBullet() && b.getPosition().y > GameHeight / 2.f) {
-                            b.destroy();
-                        }
-                    }
-                    return;
-                } else {
-                    mIsGameOver = true;
-                }
+                if (handlePlayerMiss()) return;
             }
         }
     }
@@ -867,21 +881,30 @@ void Game::checkCollisions() {
     }
 
     for (auto& item : mItems) {
-        if (item->getPosition().y > GameHeight + 50.f) continue; // Skip dead items
+        if (!item->isActive()) continue;
+        if (item->getPosition().y > GameHeight + 120.f) continue;
+
+        if (item->isCollecting()) {
+            sf::Vector2f d = mPlayer->getPosition() - item->getPosition();
+            float distance = std::sqrt(d.x * d.x + d.y * d.y);
+            if (distance <= 14.f) {
+                if (item->getType() == Item::Power) {
+                    mPlayer->increasePower(0.05f);
+                    mScore += 10;
+                } else if (item->getType() == Item::Score) {
+                    mScore += 100;
+                } else if (item->getType() == Item::Spell) {
+                    mPlayer->setSpells(mPlayer->getSpells() + 1);
+                } else if (item->getType() == Item::Health) {
+                    mPlayer->setLives(mPlayer->getLives() + 1);
+                }
+                item->deactivate();
+            }
+            continue;
+        }
 
         if (playerPickupBounds.intersects(item->getBounds())) {
-            if (item->getType() == Item::Power) {
-                mPlayer->increasePower(0.05f); // Increase power by 0.05
-                mScore += 10; // Small score for picking power item
-            } else if (item->getType() == Item::Score) {
-                mScore += 100; // Increase score by 100
-            } else if (item->getType() == Item::Spell) {
-                mPlayer->setSpells(mPlayer->getSpells() + 1);
-            } else if (item->getType() == Item::Health) {
-                mPlayer->setLives(mPlayer->getLives() + 1);
-            }
-            // Move item off screen to remove it
-            item->setPosition(-1000.f, -1000.f);
+            item->startCollecting();
         }
     }
 }

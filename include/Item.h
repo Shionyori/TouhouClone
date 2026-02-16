@@ -17,7 +17,17 @@ public:
     sf::FloatRect getBounds() const;
     Type getType() const;
 
+    bool isActive() const;
+    bool isAttracting() const;
+    bool isCollecting() const;
+    void startAttracting();
+    void startCollecting();
+    void deactivate();
+
 private:
     Type mType;
     sf::RectangleShape mShape;
+    bool mIsActive;
+    bool mIsAttracting;
+    bool mIsCollecting;
 };
