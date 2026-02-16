@@ -19,6 +19,7 @@ void LevelManager::loadLevel(int levelNumber) {
     mEvents.clear();
     mEmitters.clear();
     mPathTemplates.clear();
+    mEnemyTemplates.clear();
     mCurrentTime = sf::Time::Zero;
     mCurrentEventIndex = 0;
     
@@ -88,6 +89,7 @@ void LevelManager::reset() {
     mCurrentEventIndex = 0;
     mEmitters.clear();
     mPathTemplates.clear();
+    mEnemyTemplates.clear();
     for (auto& event : mEvents) {
         event.executed = false;
     }
@@ -147,7 +149,17 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
         return style;
     };
 
-    auto parseAndPushCommand = [this, &parseEnemyType, &parseBulletStyle, &warn](float time, int lineNo, const std::string& command, std::stringstream& ss) {
+    auto parseAttackPattern = [](const std::string& patternStr) {
+        Enemy::AttackPattern pattern = Enemy::AttackPattern::Down;
+        if (patternStr == "DOWN") pattern = Enemy::AttackPattern::Down;
+        else if (patternStr == "AIMED") pattern = Enemy::AttackPattern::Aimed;
+        else if (patternStr == "SPREAD3") pattern = Enemy::AttackPattern::Spread3;
+        else if (patternStr == "SPIRAL4") pattern = Enemy::AttackPattern::Spiral4;
+        else if (patternStr == "RING8") pattern = Enemy::AttackPattern::Ring8;
+        return pattern;
+    };
+
+    auto parseAndPushCommand = [this, &parseEnemyType, &parseBulletStyle, &parseAttackPattern, &warn](float time, int lineNo, const std::string& command, std::stringstream& ss) {
         auto parseRequired = [&ss, &warn, lineNo](float& outValue, const std::string& name) {
             if (!(ss >> outValue)) {
                 warn(lineNo, "Missing required float parameter: " + name);
@@ -181,6 +193,183 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
             mEvents.push_back({sf::seconds(time), [type, x, y](Game& game) {
                 game.spawnEnemy(type, x, y);
+            }});
+        }
+        else if (command == "ENEMY_DEFINE") {
+            std::string templateName;
+            std::string typeStr;
+            int hp = 1;
+            float moveSpeedY = 100.f;
+            float waveIntervalSec = 2.f;
+            int shotsPerBurst = 1;
+            float burstIntervalSec = 0.2f;
+            float bulletSpeed = 200.f;
+            std::string patternStr = "DOWN";
+            std::string styleStr = "ORB";
+            int damage = 1;
+
+            if (!parseRequiredString(templateName, "templateName") || !parseRequiredString(typeStr, "type") ||
+                !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
+                !parseRequiredInt(shotsPerBurst, "shotsPerBurst") || !parseRequired(burstIntervalSec, "burstIntervalSec") ||
+                !parseRequired(bulletSpeed, "bulletSpeed") || !parseRequiredString(patternStr, "attackPattern") ||
+                !parseRequiredString(styleStr, "bulletStyle") || !parseRequiredInt(damage, "damage")) return;
+
+            EnemyTemplate enemyTemplate;
+            enemyTemplate.type = parseEnemyType(typeStr);
+            enemyTemplate.combatConfig.hitpoints = std::max(1, hp);
+            enemyTemplate.combatConfig.moveSpeedY = moveSpeedY;
+            enemyTemplate.combatConfig.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
+            enemyTemplate.combatConfig.shotsPerBurst = std::max(1, shotsPerBurst);
+            enemyTemplate.combatConfig.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
+            enemyTemplate.combatConfig.bulletSpeed = std::max(10.f, bulletSpeed);
+            enemyTemplate.combatConfig.attackPattern = parseAttackPattern(patternStr);
+            enemyTemplate.combatConfig.bulletStyle = parseBulletStyle(styleStr);
+            enemyTemplate.combatConfig.shotDamage = std::max(1, damage);
+
+            mEnemyTemplates[templateName] = enemyTemplate;
+        }
+        else if (command == "ENEMY_SPAWN") {
+            std::string templateName;
+            float x = 0.f, y = 0.f;
+            if (!parseRequiredString(templateName, "templateName") || !parseRequired(x, "x") || !parseRequired(y, "y")) return;
+
+            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, lineNo, warn](Game& game) {
+                auto it = mEnemyTemplates.find(templateName);
+                if (it == mEnemyTemplates.end()) {
+                    warn(lineNo, "ENEMY_SPAWN references undefined template: " + templateName);
+                    return;
+                }
+
+                Enemy* enemy = game.spawnEnemy(it->second.type, x, y);
+                if (enemy) {
+                    enemy->setCombatConfig(it->second.combatConfig, true);
+                }
+            }});
+        }
+        else if (command == "ENEMY_SPAWN_PATH") {
+            std::string templateName;
+            float x = 0.f, y = 0.f;
+            float pathSpeed = 160.f;
+            int loopFlag = 0;
+            float holdSec = 0.f;
+            int easeFlag = 0;
+            std::string pathName;
+            if (!parseRequiredString(templateName, "templateName") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec") ||
+                !parseRequiredInt(easeFlag, "easeFlag") || !parseRequiredString(pathName, "pathName")) return;
+
+            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, lineNo, warn](Game& game) {
+                auto enemyIt = mEnemyTemplates.find(templateName);
+                if (enemyIt == mEnemyTemplates.end()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH references undefined template: " + templateName);
+                    return;
+                }
+
+                auto pathIt = mPathTemplates.find(pathName);
+                if (pathIt == mPathTemplates.end() || pathIt->second.empty()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH references undefined or empty path template: " + pathName);
+                    return;
+                }
+
+                Enemy* enemy = game.spawnEnemy(enemyIt->second.type, x, y);
+                if (enemy) {
+                    enemy->setCombatConfig(enemyIt->second.combatConfig, true);
+                    enemy->setWaypointPath(pathIt->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), easeFlag != 0);
+                }
+            }});
+        }
+        else if (command == "SPAWN_CUSTOM") {
+            std::string typeStr;
+            float x = 0.f, y = 0.f;
+            int hp = 1;
+            float moveSpeedY = 100.f;
+            float waveIntervalSec = 2.f;
+            int shotsPerBurst = 1;
+            float burstIntervalSec = 0.2f;
+            float bulletSpeed = 200.f;
+            std::string patternStr = "DOWN";
+            std::string styleStr = "ORB";
+            int damage = 1;
+
+            if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
+                !parseRequiredInt(shotsPerBurst, "shotsPerBurst") || !parseRequired(burstIntervalSec, "burstIntervalSec") ||
+                !parseRequired(bulletSpeed, "bulletSpeed") || !parseRequiredString(patternStr, "attackPattern") ||
+                !parseRequiredString(styleStr, "bulletStyle") || !parseRequiredInt(damage, "damage")) return;
+
+            Enemy::Type type = parseEnemyType(typeStr);
+            Enemy::AttackPattern pattern = parseAttackPattern(patternStr);
+            Bullet::Style style = parseBulletStyle(styleStr);
+
+            mEvents.push_back({sf::seconds(time), [type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage](Game& game) {
+                Enemy* enemy = game.spawnEnemy(type, x, y);
+                if (!enemy) return;
+
+                Enemy::CombatConfig config;
+                config.hitpoints = std::max(1, hp);
+                config.moveSpeedY = moveSpeedY;
+                config.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
+                config.shotsPerBurst = std::max(1, shotsPerBurst);
+                config.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
+                config.bulletSpeed = std::max(10.f, bulletSpeed);
+                config.attackPattern = pattern;
+                config.bulletStyle = style;
+                config.shotDamage = std::max(1, damage);
+                enemy->setCombatConfig(config, true);
+            }});
+        }
+        else if (command == "SPAWN_CUSTOM_PATH_USE") {
+            std::string typeStr;
+            float x = 0.f, y = 0.f;
+            int hp = 1;
+            float moveSpeedY = 100.f;
+            float waveIntervalSec = 2.f;
+            int shotsPerBurst = 1;
+            float burstIntervalSec = 0.2f;
+            float bulletSpeed = 200.f;
+            std::string patternStr = "DOWN";
+            std::string styleStr = "ORB";
+            int damage = 1;
+            float pathSpeed = 160.f;
+            int loopFlag = 0;
+            float holdSec = 0.f;
+            int easeFlag = 0;
+            std::string pathName;
+
+            if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
+                !parseRequiredInt(shotsPerBurst, "shotsPerBurst") || !parseRequired(burstIntervalSec, "burstIntervalSec") ||
+                !parseRequired(bulletSpeed, "bulletSpeed") || !parseRequiredString(patternStr, "attackPattern") ||
+                !parseRequiredString(styleStr, "bulletStyle") || !parseRequiredInt(damage, "damage") ||
+                !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec") ||
+                !parseRequiredInt(easeFlag, "easeFlag") || !parseRequiredString(pathName, "pathName")) return;
+
+            Enemy::Type type = parseEnemyType(typeStr);
+            Enemy::AttackPattern pattern = parseAttackPattern(patternStr);
+            Bullet::Style style = parseBulletStyle(styleStr);
+
+            mEvents.push_back({sf::seconds(time), [this, type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, pathSpeed, loopFlag, holdSec, easeFlag, pathName, lineNo, warn](Game& game) {
+                Enemy* enemy = game.spawnEnemy(type, x, y);
+                if (!enemy) return;
+
+                Enemy::CombatConfig config;
+                config.hitpoints = std::max(1, hp);
+                config.moveSpeedY = moveSpeedY;
+                config.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
+                config.shotsPerBurst = std::max(1, shotsPerBurst);
+                config.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
+                config.bulletSpeed = std::max(10.f, bulletSpeed);
+                config.attackPattern = pattern;
+                config.bulletStyle = style;
+                config.shotDamage = std::max(1, damage);
+                enemy->setCombatConfig(config, true);
+
+                auto it = mPathTemplates.find(pathName);
+                if (it != mPathTemplates.end() && !it->second.empty()) {
+                    enemy->setWaypointPath(it->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), easeFlag != 0);
+                } else {
+                    warn(lineNo, "SPAWN_CUSTOM_PATH_USE references undefined or empty path template: " + pathName);
+                }
             }});
         }
         else if (command == "PATH_DEFINE") {

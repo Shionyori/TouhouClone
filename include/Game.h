@@ -65,6 +65,7 @@ private:
     sf::Time mLevelTime;
     bool mIsGameOver;
     int mPlayerBulletDamage; // Variable for player bullet damage
+    sf::Time mMissRecoveryTimer;
 
     // 简单的生成子弹计时器
     sf::Time mFireTimer;

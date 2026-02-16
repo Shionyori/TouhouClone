@@ -76,82 +76,44 @@ sudo apt-get install libsfml-dev
 
 ## 关卡脚本（Level）语法
 
-### 时间组织语法（提升可读性）
+完整参考见：`docs/LEVEL_SCRIPT_REFERENCE.md`
+
+### 快速时间语法
 
 - `TIME t`：把时间游标设置到绝对时间 `t`
 - `WAIT dt`：时间游标向后推进 `dt`
+- `AT t COMMAND ...`：在绝对时间 `t` 执行命令
 - `+dt COMMAND ...`：先推进 `dt`，再执行命令
+- `t COMMAND ...`：传统绝对时间写法
 - `COMMAND ...`：不写时间时，默认在当前时间游标执行
 
-以上写法与传统 `time COMMAND ...` 可混用，加载时会按时间自动排序。
+加载后事件会按时间稳定排序。
 
-- `time SPAWN TYPE x y`
-- `PATH_DEFINE name x1 y1 x2 y2 ...`
-- `time SPAWN_PATH TYPE x y speed loop holdSec x1 y1 x2 y2 ...`
-- `time SPAWN_PATH_USE TYPE x y speed loop holdSec pathName`
-- `time SPAWN_PATH_EASE TYPE x y speed loop holdSec x1 y1 x2 y2 ...`
-- `time SPAWN_PATH_EASE_USE TYPE x y speed loop holdSec pathName`
-- `time SPAWN_LINE TYPE count startX startY stepX stepY`
-- `time BARRAGE_FAN x y targetX targetY count spreadDeg speed style [damage] [lifetimeSec]`
-- `time BARRAGE_AIMED_FAN x y count spreadDeg speed style [damage] [lifetimeSec]`
-- `time BARRAGE_RING x y count speed baseAngleDeg style [damage] [lifetimeSec]`
-- `time EMITTER_RING x y count speed baseAngleDeg angleStepDeg intervalSec durationSec style [damage] [lifetimeSec]`
-- `time EMITTER_AIMED_FAN x y count spreadDeg speed intervalSec durationSec style [damage] [lifetimeSec]`
-- `time BOSS bossId`
+### 快速命令索引
 
-示例：
+- 敌机生成：`SPAWN`、`SPAWN_LINE`
+- 敌机参数化：`SPAWN_CUSTOM`、`SPAWN_CUSTOM_PATH_USE`
+- 敌机模板：`ENEMY_DEFINE`、`ENEMY_SPAWN`、`ENEMY_SPAWN_PATH`
+- 路径：`PATH_DEFINE`、`SPAWN_PATH`、`SPAWN_PATH_USE`、`SPAWN_PATH_EASE`、`SPAWN_PATH_EASE_USE`
+- 弹幕：`BARRAGE_FAN`、`BARRAGE_AIMED_FAN`、`BARRAGE_RING`
+- 持续发射器：`EMITTER_RING`、`EMITTER_AIMED_FAN`
+- Boss：`BOSS`
 
-```txt
-TIME 10.0
-SPAWN_LINE SNIPER 9 100 -20 50 0
+### 关键枚举
 
-PATH_DEFINE zigzag_mid 180 140 420 140 300 220
-TIME 11.5
-SPAWN_PATH_USE SNIPER 300 -40 180 1 0.4 zigzag_mid
-
-PATH_DEFINE arc_top 140 120 300 180 460 120
-TIME 12.0
-SPAWN_PATH_EASE_USE BASIC 140 -20 220 0 0.2 arc_top
-
-TIME 15.0
-SPAWN SNIPER 300 -40
-+0.8 BARRAGE_AIMED_FAN 300 140 7 40 260 ORB 1
-
-TIME 22.0
-EMITTER_RING 300 180 12 180 0 12 0.25 3.0 RING 1 4.0
-```
-
-`SPAWN_PATH` 可让道中敌机按路径点移动：
-- `speed`：路径移动速度
-- `loop`：`0/1`，是否循环路径
-- `holdSec`：到达每个路径点后的停留时间
-
-`PATH_DEFINE` 可定义可复用路径，后续通过 `SPAWN_PATH_USE` / `SPAWN_PATH_EASE_USE` 引用，避免重复写坐标。
-
-`SPAWN_PATH_EASE` 与 `SPAWN_PATH` 参数一致，但移动会使用 ease-in-out 缓动。
-
-上面的配置会在同一时刻生成 9 个 Sniper，起点 `(100, -20)`，每个单位向右偏移 50。
-
-`style` 当前支持：`ORB`、`NEEDLE`、`DIAMOND`、`RING`。
-
-`[damage]` 为可选参数，未填写时默认 `1`。
-
-`[lifetimeSec]` 为可选参数，未填写或为 `0` 表示不限制寿命。
+- `TYPE`：`BASIC`、`SNIPER`、`TANK`、`ELITE`
+- `attackPattern`：`DOWN`、`AIMED`、`SPREAD3`、`SPIRAL4`、`RING8`
+- `style` / `bulletStyle`：`ORB`、`NEEDLE`、`DIAMOND`、`RING`
 
 ### 脚本告警
 
-关卡解析阶段会输出带行号的警告，格式如下：
+解析阶段会输出带行号告警：
 
 ```txt
 [LevelScript Warning] <file>:<line> - <message>
 ```
 
-当前覆盖：
-- 未知命令
-- `TIME/WAIT/AT/+dt` 语法错误
-- 必填参数缺失
-- `SPAWN_PATH_*` 缺少路径点
-- `SPAWN_PATH_USE` / `SPAWN_PATH_EASE_USE` 引用了未定义路径模板
+当前覆盖未知命令、时间语法错误、必填参数缺失、路径参数缺失、模板引用未定义等常见问题。
 
 ## 当前弹型能力
 

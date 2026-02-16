@@ -5,6 +5,7 @@
 #include <functional>
 #include <unordered_map>
 #include "Bullet.h"
+#include "Enemy.h"
 
 // Forward declaration
 class Game;
@@ -37,6 +38,11 @@ struct BarrageEmitter {
     sf::Time fireTimer = sf::Time::Zero;
 };
 
+struct EnemyTemplate {
+    Enemy::Type type = Enemy::Basic;
+    Enemy::CombatConfig combatConfig;
+};
+
 class LevelManager {
 public:
     LevelManager(Game& game);
@@ -50,6 +56,7 @@ private:
     std::vector<LevelEvent> mEvents;
     std::vector<BarrageEmitter> mEmitters;
     std::unordered_map<std::string, std::vector<sf::Vector2f>> mPathTemplates;
+    std::unordered_map<std::string, EnemyTemplate> mEnemyTemplates;
     sf::Time mCurrentTime;
     int mCurrentEventIndex;
     

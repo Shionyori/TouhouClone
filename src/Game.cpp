@@ -24,6 +24,7 @@ Game::Game()
 , mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
 , mPlayerBulletDamage(1) // Default damage
+, mMissRecoveryTimer(sf::Time::Zero)
 , mActiveBoss(nullptr)
 {
     // Initialize Level Manager
@@ -265,6 +266,13 @@ void Game::handleInput() {
 void Game::update(sf::Time deltaTime) {
     if (mIsGameOver) return;
 
+    if (mMissRecoveryTimer > sf::Time::Zero) {
+        mMissRecoveryTimer -= deltaTime;
+        if (mMissRecoveryTimer < sf::Time::Zero) {
+            mMissRecoveryTimer = sf::Time::Zero;
+        }
+    }
+
     // Update Level Time and Score
     mLevelTime += deltaTime;
     
@@ -363,6 +371,16 @@ void Game::update(sf::Time deltaTime) {
 
     // update enemies
     for (auto& enemy : mEnemies) {
+        float difficultyScale = 1.0f;
+        if (enemy.get() != mActiveBoss) {
+            switch (enemy->getType()) {
+                case Enemy::Basic: difficultyScale = 1.00f; break;
+                case Enemy::Sniper: difficultyScale = 1.08f; break;
+                case Enemy::Tank: difficultyScale = 0.95f; break;
+                case Enemy::Elite: difficultyScale = 1.15f; break;
+            }
+        }
+        enemy->setDifficultyScale(difficultyScale);
         enemy->update(deltaTime);
         enemy->tryShoot(deltaTime, mBullets, mPlayer->getPosition());
     }
@@ -401,10 +419,13 @@ void Game::update(sf::Time deltaTime) {
     // update items
     const float itemAutoCollectLine = 160.f;
     const bool isAutoCollecting = mPlayer->getPosition().y <= itemAutoCollectLine;
+    const bool isMissRecoveryActive = mMissRecoveryTimer > sf::Time::Zero;
     for (auto& item : mItems) {
         if (!item->isActive()) continue;
 
         if (isAutoCollecting) {
+            item->startAttracting();
+        } else if (isMissRecoveryActive && item->getType() == Item::Power) {
             item->startAttracting();
         }
 
@@ -418,6 +439,10 @@ void Game::update(sf::Time deltaTime) {
                 else if (item->getType() == Item::Score) typeFactor = 1.0f;
                 else if (item->getType() == Item::Spell) typeFactor = 0.9f;
                 else if (item->getType() == Item::Health) typeFactor = 0.85f;
+
+                if (isMissRecoveryActive && item->getType() == Item::Power) {
+                    typeFactor *= 1.25f;
+                }
 
                 float baseSpeed = item->isCollecting() ? 950.f : 420.f;
                 float pullSpeed = std::min(item->isCollecting() ? 1200.f : 760.f, baseSpeed + length * (item->isCollecting() ? 3.2f : 1.9f));
@@ -672,6 +697,7 @@ void Game::checkCollisions() {
             mPlayer->setSpells(2);
             mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
             mPlayer->setInvincible(sf::seconds(3.0f));
+            mMissRecoveryTimer = sf::seconds(5.0f);
 
             int droppedPowerItems = std::clamp(static_cast<int>(lostPower / 0.05f), 0, 24);
             sf::Vector2f center = mPlayer->getPosition();
@@ -809,6 +835,9 @@ void Game::checkCollisions() {
     // Normal: Smaller range (15.f)
     // Focused: Larger range (60.f) - easier to collect items
     float pickupRangeExtension = mPlayer->isFocused() ? 60.f : 15.f;
+    if (mMissRecoveryTimer > sf::Time::Zero) {
+        pickupRangeExtension += 45.f;
+    }
     
     playerPickupBounds.left -= pickupRangeExtension;
     playerPickupBounds.top -= pickupRangeExtension;
@@ -875,7 +904,7 @@ void Game::checkCollisions() {
             if (bullet.getPosition().x < -50.f) continue;
 
             if (spellBounds.intersects(bullet.getBounds())) {
-                bullet.setPosition(-1000.f, -1000.f); // Destroy bullet
+                bullet.destroy();
             }
         }
     }
@@ -916,6 +945,7 @@ void Game::resetGame() {
     mPlayer->setLives(3);
     mPlayer->setSpells(2);
     mPlayer->setPower(1.0f); // Reset power to 1.0 on new game
+    mMissRecoveryTimer = sf::Time::Zero;
     mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
     mEnemies.clear();
     mBullets.clear();

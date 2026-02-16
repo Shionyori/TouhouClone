@@ -2,6 +2,7 @@
 #include "Entity.h"
 #include "Bullet.h"
 #include <vector>
+#include <functional>
 
 class Enemy : public Entity {
 public:
@@ -12,6 +13,28 @@ public:
         Elite
     };
 
+    enum class AttackPattern {
+        Down,
+        Aimed,
+        Spread3,
+        Spiral4,
+        Ring8
+    };
+
+    struct CombatConfig {
+        int hitpoints = 5;
+        float moveSpeedY = 100.f;
+        sf::Time waveInterval = sf::seconds(2.0f);
+        int shotsPerBurst = 3;
+        sf::Time burstInterval = sf::seconds(0.3f);
+        float bulletSpeed = 200.f;
+        AttackPattern attackPattern = AttackPattern::Down;
+        Bullet::Style bulletStyle = Bullet::Style::EnemyOrb;
+        int shotDamage = 1;
+    };
+
+    using AttackBehavior = std::function<void(Enemy&, sf::Time, std::vector<Bullet>&, sf::Vector2f)>;
+
     Enemy(Type type, float x, float y);
     
     virtual void update(sf::Time deltaTime) override;
@@ -19,6 +42,14 @@ public:
     virtual void drawHitbox(sf::RenderWindow& window) const;
     
     virtual void tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos);
+    void setDifficultyScale(float scale);
+    void setCombatConfig(const CombatConfig& config, bool disableTypeBehavior = true);
+    CombatConfig getCombatConfig() const;
+    void setAttackPattern(AttackPattern pattern);
+    void setBulletStyle(Bullet::Style style);
+    void setShotDamage(int damage);
+    void setCustomAttackBehavior(const AttackBehavior& behavior);
+    void clearCustomAttackBehavior();
 
     void setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime = sf::Time::Zero, bool easeInOut = false);
     void clearWaypointPath();
@@ -48,6 +79,12 @@ protected:
     sf::Time mStateTimer;
     bool mHasAttacked;
     float mSpiralAngle; // For Elite enemy pattern
+    float mDifficultyScale;
+    AttackPattern mAttackPattern;
+    Bullet::Style mBulletStyle;
+    int mShotDamage;
+    AttackBehavior mCustomAttackBehavior;
+    bool mUseTypeBehavior;
 
     // Custom movement path
     bool mUseWaypointPath;

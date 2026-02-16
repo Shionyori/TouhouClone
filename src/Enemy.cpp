@@ -1,5 +1,6 @@
 #include "Enemy.h"
 #include <cmath>
+#include <algorithm>
 
 Enemy::Enemy(Type type, float x, float y)
 : mType(type)
@@ -10,6 +11,11 @@ Enemy::Enemy(Type type, float x, float y)
 , mStateTimer(sf::Time::Zero)
 , mHasAttacked(false)
 , mSpiralAngle(0.f)
+, mDifficultyScale(1.0f)
+, mAttackPattern(AttackPattern::Down)
+, mBulletStyle(Bullet::Style::EnemyOrb)
+, mShotDamage(1)
+, mUseTypeBehavior(true)
 , mUseWaypointPath(false)
 , mCurrentWaypointIndex(0)
 , mWaypointSpeed(0.f)
@@ -51,6 +57,8 @@ Enemy::Enemy(Type type, float x, float y)
         mShotsPerBurst = 3;
         mBurstInterval = sf::seconds(0.3f);
         mBulletSpeed = 200.f;
+        mAttackPattern = AttackPattern::Down;
+        mBulletStyle = Bullet::Style::EnemyOrb;
     } else if (type == Sniper) {
         mHitpoints = 3;
         setVelocity(0.f, 200.f);
@@ -60,6 +68,8 @@ Enemy::Enemy(Type type, float x, float y)
         mShotsPerBurst = 5;
         mBurstInterval = sf::seconds(0.2f);
         mBulletSpeed = 300.f;
+        mAttackPattern = AttackPattern::Aimed;
+        mBulletStyle = Bullet::Style::EnemyNeedle;
     } else if (type == Tank) {
         mHitpoints = 30;
         setVelocity(0.f, 50.f);
@@ -73,6 +83,8 @@ Enemy::Enemy(Type type, float x, float y)
         mShotsPerBurst = 5;
         mBurstInterval = sf::seconds(0.2f);
         mBulletSpeed = 150.f;
+        mAttackPattern = AttackPattern::Spread3;
+        mBulletStyle = Bullet::Style::EnemyDiamond;
     } else if (type == Elite) {
         mHitpoints = 100;
         setVelocity(0.f, 150.f);
@@ -86,6 +98,8 @@ Enemy::Enemy(Type type, float x, float y)
         mShotsPerBurst = 1;
         mBurstInterval = sf::Time::Zero;
         mBulletSpeed = 180.f;
+        mAttackPattern = AttackPattern::Spiral4;
+        mBulletStyle = Bullet::Style::EnemyRing;
     }
 }
 
@@ -155,7 +169,7 @@ void Enemy::update(sf::Time deltaTime) {
         return;
     }
 
-    if (mType == Sniper) {
+    if (mUseTypeBehavior && mType == Sniper) {
         if (mState == Entering) {
             // Move down until y > 100
             if (getPosition().y > 100.f) {
@@ -173,7 +187,7 @@ void Enemy::update(sf::Time deltaTime) {
         } else if (mState == Leaving) {
             // Just moving down
         }
-    } else if (mType == Elite) {
+    } else if (mUseTypeBehavior && mType == Elite) {
         if (mState == Entering) {
             if (getPosition().y > 150.f) {
                 mState = Hovering;
@@ -217,32 +231,21 @@ sf::FloatRect Enemy::getBounds() const {
 void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
     mFireTimer += deltaTime;
 
-    if (mType == Elite) {
-        if (mUseWaypointPath || mState == Hovering) {
-            // Fire every mWaveInterval (very fast stream)
-            if (mFireTimer >= mWaveInterval) {
-                mFireTimer = sf::Time::Zero;
-                
-                // Rotating geometric curve (Spiral)
-                int ways = 4; 
-                float speed = mBulletSpeed;
-                
-                for (int i = 0; i < ways; ++i) {
-                    float angleDeg = mSpiralAngle + (360.f / ways) * i;
-                    float rad = angleDeg * 3.14159265f / 180.f;
-                    sf::Vector2f velocity(std::cos(rad) * speed, std::sin(rad) * speed);
-                    bullets.emplace_back(getPosition(), velocity, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyRing);
-                }
-                
-                mSpiralAngle += 8.f; // Rotation speed
-                if (mSpiralAngle >= 360.f) mSpiralAngle -= 360.f;
-            }
-        }
-        return; // Elite uses custom shooting logic
+    if (mCustomAttackBehavior) {
+        mCustomAttackBehavior(*this, deltaTime, bullets, playerPos);
+        return;
     }
 
-    // Sniper logic controlled by state machine
-    if (mType == Sniper && !mUseWaypointPath) {
+    float clampedScale = std::clamp(mDifficultyScale, 0.8f, 2.0f);
+    sf::Time effectiveWaveInterval = sf::seconds(std::max(0.05f, mWaveInterval.asSeconds() / clampedScale));
+    sf::Time effectiveBurstInterval = mBurstInterval;
+    if (mBurstInterval > sf::Time::Zero) {
+        effectiveBurstInterval = sf::seconds(std::max(0.04f, mBurstInterval.asSeconds() / clampedScale));
+    }
+    float effectiveBulletSpeed = mBulletSpeed * (1.0f + 0.18f * (clampedScale - 1.0f));
+
+    // Sniper legacy logic controlled by state machine
+    if (mUseTypeBehavior && mType == Sniper && !mUseWaypointPath) {
         if (mState == Hovering && !mHasAttacked && mStateTimer > sf::seconds(0.5f)) {
             mBurstShotsLeft = mShotsPerBurst;
             mFireTimer = sf::Time::Zero;
@@ -250,44 +253,120 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
         }
     }
 
-    // Start a new burst (Normal logic for non-Fast enemies)
-    if ((mType != Sniper || mUseWaypointPath) && mBurstShotsLeft == 0 && mFireTimer >= mWaveInterval) {
+    bool canStartBurst = true;
+    if (mUseTypeBehavior && mType == Sniper && !mUseWaypointPath) {
+        canStartBurst = false;
+    }
+
+    if (mAttackPattern == AttackPattern::Spiral4 || mAttackPattern == AttackPattern::Ring8) {
+        if (mFireTimer >= effectiveWaveInterval) {
+            mFireTimer = sf::Time::Zero;
+
+            int ways = (mAttackPattern == AttackPattern::Spiral4) ? 4 : 8;
+            float rotationStep = (mAttackPattern == AttackPattern::Spiral4) ? 8.f : 5.f;
+            for (int i = 0; i < ways; ++i) {
+                float angleDeg = mSpiralAngle + (360.f / ways) * i;
+                float rad = angleDeg * 3.14159265f / 180.f;
+                sf::Vector2f velocity(std::cos(rad) * effectiveBulletSpeed, std::sin(rad) * effectiveBulletSpeed);
+                bullets.emplace_back(getPosition(), velocity, true, mShotDamage, Bullet::Type::Straight, mBulletStyle);
+            }
+
+            mSpiralAngle += rotationStep;
+            if (mSpiralAngle >= 360.f) mSpiralAngle -= 360.f;
+        }
+        return;
+    }
+
+    // Start a new burst (generic logic)
+    if (canStartBurst && mBurstShotsLeft == 0 && mFireTimer >= effectiveWaveInterval) {
         mBurstShotsLeft = mShotsPerBurst;
         mFireTimer = sf::Time::Zero; // Reset for burst timing
     }
 
     // Process burst
     if (mBurstShotsLeft > 0) {
-        if (mFireTimer >= mBurstInterval) {
+        if (mFireTimer >= effectiveBurstInterval) {
             mFireTimer = sf::Time::Zero; // Reset for next shot in burst
             mBurstShotsLeft--;
 
             sf::Vector2f pos = getPosition();
 
-            if (mType == Basic) {
-                // Shoot straight down
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, mBulletSpeed), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyOrb));
+            if (mAttackPattern == AttackPattern::Down) {
+                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, effectiveBulletSpeed), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
             }
-            else if (mType == Sniper) {
-                // Aim at player
+            else if (mAttackPattern == AttackPattern::Aimed) {
                 float dx = playerPos.x - pos.x;
                 float dy = playerPos.y - pos.y;
                 float angle = std::atan2(dy, dx);
-                float speed = mBulletSpeed;
-                bullets.push_back(Bullet(pos, sf::Vector2f(std::cos(angle) * speed, std::sin(angle) * speed), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
+                float speed = effectiveBulletSpeed;
+                bullets.push_back(Bullet(pos, sf::Vector2f(std::cos(angle) * speed, std::sin(angle) * speed), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
             }
-            else if (mType == Tank) {
-                // 3-way spread
-                float speed = mBulletSpeed;
-                // Center
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, speed), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
-                // Left diagonal (approx 30 degrees)
-                bullets.push_back(Bullet(pos, sf::Vector2f(-speed * 0.5f, speed * 0.866f), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
-                // Right diagonal
-                bullets.push_back(Bullet(pos, sf::Vector2f(speed * 0.5f, speed * 0.866f), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
+            else if (mAttackPattern == AttackPattern::Spread3) {
+                float speed = effectiveBulletSpeed;
+                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, speed), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
+                bullets.push_back(Bullet(pos, sf::Vector2f(-speed * 0.5f, speed * 0.866f), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
+                bullets.push_back(Bullet(pos, sf::Vector2f(speed * 0.5f, speed * 0.866f), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
             }
         }
     }
+}
+
+void Enemy::setDifficultyScale(float scale) {
+    mDifficultyScale = scale;
+}
+
+void Enemy::setCombatConfig(const CombatConfig& config, bool disableTypeBehavior) {
+    mHitpoints = std::max(1, config.hitpoints);
+    mWaveInterval = std::max(sf::seconds(0.05f), config.waveInterval);
+    mShotsPerBurst = std::max(1, config.shotsPerBurst);
+    mBurstInterval = std::max(sf::Time::Zero, config.burstInterval);
+    mBulletSpeed = std::max(10.f, config.bulletSpeed);
+    mAttackPattern = config.attackPattern;
+    mBulletStyle = config.bulletStyle;
+    mShotDamage = std::max(1, config.shotDamage);
+    setVelocity(0.f, config.moveSpeedY);
+
+    if (disableTypeBehavior) {
+        mUseTypeBehavior = false;
+        mState = Hovering;
+        mStateTimer = sf::Time::Zero;
+    }
+}
+
+Enemy::CombatConfig Enemy::getCombatConfig() const {
+    CombatConfig config;
+    config.hitpoints = mHitpoints;
+    config.moveSpeedY = getVelocity().y;
+    config.waveInterval = mWaveInterval;
+    config.shotsPerBurst = mShotsPerBurst;
+    config.burstInterval = mBurstInterval;
+    config.bulletSpeed = mBulletSpeed;
+    config.attackPattern = mAttackPattern;
+    config.bulletStyle = mBulletStyle;
+    config.shotDamage = mShotDamage;
+    return config;
+}
+
+void Enemy::setAttackPattern(AttackPattern pattern) {
+    mAttackPattern = pattern;
+}
+
+void Enemy::setBulletStyle(Bullet::Style style) {
+    mBulletStyle = style;
+}
+
+void Enemy::setShotDamage(int damage) {
+    mShotDamage = std::max(1, damage);
+}
+
+void Enemy::setCustomAttackBehavior(const AttackBehavior& behavior) {
+    mCustomAttackBehavior = behavior;
+    mUseTypeBehavior = false;
+    mState = Hovering;
+}
+
+void Enemy::clearCustomAttackBehavior() {
+    mCustomAttackBehavior = nullptr;
 }
 
 void Enemy::setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut) {
