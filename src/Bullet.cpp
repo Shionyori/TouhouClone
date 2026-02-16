@@ -1,6 +1,6 @@
 #include "Bullet.h"
 
-Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int damage, Type type, Style style)
+Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int damage, Type type, Style style, sf::Time lifetime)
 : mIsEnemy(isEnemy)
 , mDamage(damage)
 , mType(type)
@@ -9,6 +9,8 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int d
 , mIsActive(true)
 , mIsGrazed(false)
 , mHitboxRadius(2.f) // Smaller hitbox radius
+, mLifetime(lifetime)
+, mAge(sf::Time::Zero)
 {
     setPosition(position);
     setVelocity(velocity);
@@ -28,6 +30,14 @@ Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int d
 }
 
 void Bullet::update(sf::Time deltaTime) {
+    if (!mIsActive) return;
+
+    mAge += deltaTime;
+    if (mLifetime > sf::Time::Zero && mAge >= mLifetime) {
+        mIsActive = false;
+        return;
+    }
+
     Entity::update(deltaTime);
     syncShapePosition();
 }

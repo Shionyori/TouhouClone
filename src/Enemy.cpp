@@ -10,6 +10,19 @@ Enemy::Enemy(Type type, float x, float y)
 , mStateTimer(sf::Time::Zero)
 , mHasAttacked(false)
 , mSpiralAngle(0.f)
+, mUseWaypointPath(false)
+, mCurrentWaypointIndex(0)
+, mWaypointSpeed(0.f)
+, mWaypointLoop(false)
+, mWaypointHoldTime(sf::Time::Zero)
+, mWaypointHoldTimer(sf::Time::Zero)
+, mWaypointEaseInOut(false)
+, mWaypointHolding(false)
+, mWaypointSegmentActive(false)
+, mWaypointSegmentStart(0.f, 0.f)
+, mWaypointSegmentTarget(0.f, 0.f)
+, mWaypointSegmentDuration(sf::seconds(0.01f))
+, mWaypointSegmentElapsed(sf::Time::Zero)
 , mWaveInterval(sf::seconds(2.0f))
 , mShotsPerBurst(3)
 , mBurstInterval(sf::seconds(0.3f))
@@ -77,6 +90,71 @@ Enemy::Enemy(Type type, float x, float y)
 }
 
 void Enemy::update(sf::Time deltaTime) {
+    if (mUseWaypointPath && !mWaypointPath.empty()) {
+        if (mWaypointHolding) {
+            mWaypointHoldTimer += deltaTime;
+            if (mWaypointHoldTimer >= mWaypointHoldTime) {
+                mWaypointHolding = false;
+                mWaypointHoldTimer = sf::Time::Zero;
+                if (mCurrentWaypointIndex + 1 < mWaypointPath.size()) {
+                    ++mCurrentWaypointIndex;
+                } else if (mWaypointLoop) {
+                    mCurrentWaypointIndex = 0;
+                } else {
+                    mUseWaypointPath = false;
+                }
+            }
+        }
+
+        if (mUseWaypointPath && !mWaypointHolding) {
+            if (!mWaypointSegmentActive) {
+                mWaypointSegmentStart = getPosition();
+                mWaypointSegmentTarget = mWaypointPath[mCurrentWaypointIndex];
+                sf::Vector2f delta = mWaypointSegmentTarget - mWaypointSegmentStart;
+                float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+                float duration = distance / std::max(1.f, mWaypointSpeed);
+                mWaypointSegmentDuration = sf::seconds(std::max(0.01f, duration));
+                mWaypointSegmentElapsed = sf::Time::Zero;
+                mWaypointSegmentActive = true;
+            }
+
+            mWaypointSegmentElapsed += deltaTime;
+            float t = std::min(1.f, mWaypointSegmentElapsed.asSeconds() / mWaypointSegmentDuration.asSeconds());
+            float k = t;
+            if (mWaypointEaseInOut) {
+                k = t * t * (3.f - 2.f * t); // smoothstep
+            }
+
+            sf::Vector2f pos = mWaypointSegmentStart + (mWaypointSegmentTarget - mWaypointSegmentStart) * k;
+            setPosition(pos);
+
+            if (t >= 1.f) {
+                setPosition(mWaypointSegmentTarget);
+                mWaypointSegmentActive = false;
+                mWaypointHolding = true;
+                mWaypointHoldTimer = sf::Time::Zero;
+            }
+        }
+
+        if (!mUseWaypointPath) {
+            setVelocity(0.f, 0.f);
+        } else if (mWaypointHolding) {
+            setVelocity(0.f, 0.f);
+        } else if (mWaypointSegmentActive) {
+            sf::Vector2f delta = mWaypointSegmentTarget - mWaypointSegmentStart;
+            float len = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+            if (len > 0.0001f) {
+                setVelocity((delta / len) * mWaypointSpeed);
+            } else {
+                setVelocity(0.f, 0.f);
+            }
+        }
+
+        mShape.setPosition(getPosition());
+        mHitbox.setPosition(getPosition());
+        return;
+    }
+
     if (mType == Sniper) {
         if (mState == Entering) {
             // Move down until y > 100
@@ -140,7 +218,7 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
     mFireTimer += deltaTime;
 
     if (mType == Elite) {
-        if (mState == Hovering) {
+        if (mUseWaypointPath || mState == Hovering) {
             // Fire every mWaveInterval (very fast stream)
             if (mFireTimer >= mWaveInterval) {
                 mFireTimer = sf::Time::Zero;
@@ -164,7 +242,7 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
     }
 
     // Sniper logic controlled by state machine
-    if (mType == Sniper) {
+    if (mType == Sniper && !mUseWaypointPath) {
         if (mState == Hovering && !mHasAttacked && mStateTimer > sf::seconds(0.5f)) {
             mBurstShotsLeft = mShotsPerBurst;
             mFireTimer = sf::Time::Zero;
@@ -173,7 +251,7 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
     }
 
     // Start a new burst (Normal logic for non-Fast enemies)
-    if (mType != Sniper && mBurstShotsLeft == 0 && mFireTimer >= mWaveInterval) {
+    if ((mType != Sniper || mUseWaypointPath) && mBurstShotsLeft == 0 && mFireTimer >= mWaveInterval) {
         mBurstShotsLeft = mShotsPerBurst;
         mFireTimer = sf::Time::Zero; // Reset for burst timing
     }
@@ -210,4 +288,34 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
             }
         }
     }
+}
+
+void Enemy::setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut) {
+    if (waypoints.empty()) return;
+
+    mUseWaypointPath = true;
+    mWaypointPath = waypoints;
+    mCurrentWaypointIndex = 0;
+    mWaypointSpeed = std::max(10.f, speed);
+    mWaypointLoop = loop;
+    mWaypointHoldTime = holdTime;
+    mWaypointHoldTimer = sf::Time::Zero;
+    mWaypointEaseInOut = easeInOut;
+    mWaypointHolding = false;
+    mWaypointSegmentActive = false;
+    mWaypointSegmentElapsed = sf::Time::Zero;
+    mState = Hovering;
+    mHasAttacked = false;
+    mBurstShotsLeft = 0;
+    mFireTimer = sf::seconds(0.2f);
+}
+
+void Enemy::clearWaypointPath() {
+    mUseWaypointPath = false;
+    mWaypointPath.clear();
+    mCurrentWaypointIndex = 0;
+    mWaypointHoldTimer = sf::Time::Zero;
+    mWaypointHolding = false;
+    mWaypointSegmentActive = false;
+    mWaypointSegmentElapsed = sf::Time::Zero;
 }

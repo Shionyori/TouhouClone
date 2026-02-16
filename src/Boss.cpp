@@ -256,26 +256,47 @@ public:
             }
         }
         else if (patternId == Spell2) {
+            if (state.step == 0) {
+                moveTo(180.f, 120.f);
+                state.step = 1;
+                state.counter = 0;
+                mFireTimer = sf::seconds(0.35f);
+            }
+
+            if (mMovingToTarget) return;
+
             if (mFireTimer <= sf::Time::Zero) {
-                // Pattern 4: Dense Aimed Wave (Spell Card-2 - Final Spell)
+                // Leave a stationary ring at current position
                 sf::Vector2f pos = getPosition();
-                float speed = 200.f;
-                int count = 16; // More dense
-                static float angleOffset = 0.f;
-                angleOffset += 0.2f; // Rotate faster
-                
-                // Two spirals in opposite directions
-                for (int i = 0; i < count; ++i) {
-                    float angle = angleOffset + i * (6.28f / count);
-                    sf::Vector2f dir(std::cos(angle), std::sin(angle));
-                    bullets.push_back(Bullet(pos, dir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyRing));
-                    
-                    float angle2 = -angleOffset + i * (6.28f / count);
-                    sf::Vector2f dir2(std::cos(angle2), std::sin(angle2));
-                    bullets.push_back(Bullet(pos, dir2 * (speed * 0.8f), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyOrb));
+                const int ringCount = 12;
+                for (int i = 0; i < ringCount; ++i) {
+                    float angle = (6.2831853f / ringCount) * static_cast<float>(i);
+                    sf::Vector2f staticVel(std::cos(angle) * 0.f, std::sin(angle) * 0.f);
+                    bullets.push_back(Bullet(pos, staticVel, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond, sf::seconds(6.0f)));
                 }
-                
-                mFireTimer = sf::seconds(0.15f);
+
+                // Add a focused aimed fan to pressure player
+                sf::Vector2f dir = playerPos - pos;
+                float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+                if (len > 0.f) dir /= len;
+                float speed = 260.f;
+                for (int i = -3; i <= 3; ++i) {
+                    float offset = i * 0.12f;
+                    float c = std::cos(offset);
+                    float s = std::sin(offset);
+                    sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
+                    bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
+                }
+
+                // Move to next point and repeat
+                static const sf::Vector2f points[3] = {
+                    sf::Vector2f(180.f, 120.f),
+                    sf::Vector2f(420.f, 120.f),
+                    sf::Vector2f(300.f, 190.f)
+                };
+                state.counter = (state.counter + 1) % 3;
+                moveTo(points[state.counter].x, points[state.counter].y);
+                mFireTimer = sf::seconds(0.95f);
             }
         }
     }
@@ -334,9 +355,8 @@ public:
             // and change the state back to 2 or 0.
         }
         else if (patternId == Spell2) {
-            // Spell 2: Stay still
-            setPosition(centerX, centerY);
-            setVelocity(0.f, 0.f);
+            // Spell 2: Movement is controlled in executePattern via moveTo.
+            // Keep current velocity unless generic moveTo is active.
         }
         
         // Ensure velocity is zero so Entity::update doesn't drift us

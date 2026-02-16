@@ -20,6 +20,9 @@ public:
     
     virtual void tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos);
 
+    void setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime = sf::Time::Zero, bool easeInOut = false);
+    void clearWaypointPath();
+
     bool isDestroyed() const;
     virtual void takeDamage(int damage);
     sf::FloatRect getBounds() const; // Returns hitbox bounds
@@ -45,6 +48,22 @@ protected:
     sf::Time mStateTimer;
     bool mHasAttacked;
     float mSpiralAngle; // For Elite enemy pattern
+
+    // Custom movement path
+    bool mUseWaypointPath;
+    std::vector<sf::Vector2f> mWaypointPath;
+    std::size_t mCurrentWaypointIndex;
+    float mWaypointSpeed;
+    bool mWaypointLoop;
+    sf::Time mWaypointHoldTime;
+    sf::Time mWaypointHoldTimer;
+    bool mWaypointEaseInOut;
+    bool mWaypointHolding;
+    bool mWaypointSegmentActive;
+    sf::Vector2f mWaypointSegmentStart;
+    sf::Vector2f mWaypointSegmentTarget;
+    sf::Time mWaypointSegmentDuration;
+    sf::Time mWaypointSegmentElapsed;
 
     // Shooting Configuration
     sf::Time mWaveInterval;   // Time between shooting waves (e.g. 2.0s)

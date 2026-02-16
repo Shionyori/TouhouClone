@@ -18,7 +18,7 @@ public:
         EnemyRing
     };
 
-    Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy = false, int damage = 1, Type type = Type::Straight, Style style = Style::Auto);
+    Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy = false, int damage = 1, Type type = Type::Straight, Style style = Style::Auto, sf::Time lifetime = sf::Time::Zero);
     virtual void draw(sf::RenderWindow& window) const override;
     virtual void update(sf::Time deltaTime) override;
     
@@ -49,6 +49,8 @@ private:
     bool mIsGrazed;
     Type mType;
     Style mStyle;
+    sf::Time mLifetime;
+    sf::Time mAge;
 
     void applyVisualStyle();
     void syncShapePosition();

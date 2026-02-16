@@ -399,27 +399,29 @@ void Game::update(sf::Time deltaTime) {
     }
 
     // update items
+    const float itemAutoCollectLine = 160.f;
+    const bool isAutoCollecting = mPlayer->getPosition().y <= itemAutoCollectLine;
     for (auto& item : mItems) {
+        if (isAutoCollecting) {
+            sf::Vector2f toPlayer = mPlayer->getPosition() - item->getPosition();
+            float length = std::sqrt(toPlayer.x * toPlayer.x + toPlayer.y * toPlayer.y);
+            if (length > 0.001f) {
+                sf::Vector2f direction = toPlayer / length;
+                float pullSpeed = std::min(700.f, 320.f + length * 2.2f);
+                item->setVelocity(direction * pullSpeed);
+            }
+        } else {
+            sf::Vector2f itemVelocity = item->getVelocity();
+            if (itemVelocity.y < 120.f) {
+                item->setVelocity(0.f, 150.f);
+            }
+        }
         item->update(deltaTime);
     }
 
     // update spells
     for (auto& spell : mSpells) {
         spell->update(deltaTime);
-    }
-
-    // Check for Boss phase completion drops
-    if (mActiveBoss && mActiveBoss->checkPhaseCompletion()) {
-        DropData drops = mActiveBoss->getPhaseDrops();
-        auto spawnItem = [&](Item::Type type, int count) {
-            for (int i = 0; i < count; ++i) {
-                float offsetX = static_cast<float>(rand() % 61 - 30);
-                float offsetY = static_cast<float>(rand() % 61 - 30);
-                mItems.push_back(std::make_unique<Item>(type, mActiveBoss->getPosition().x + offsetX, mActiveBoss->getPosition().y + offsetY));
-            }
-        };
-        spawnItem(Item::Power, drops.powerItems);
-        spawnItem(Item::Score, drops.scoreItems);
     }
 
     // Remove destroyed enemies and items
@@ -900,8 +902,11 @@ void Game::resetGame() {
     mLevelManager->loadLevel(1); // Reload Level 1
 }
 
-void Game::spawnEnemy(Enemy::Type type, float x, float y) {
-    mEnemies.push_back(std::make_unique<Enemy>(type, x, y));
+Enemy* Game::spawnEnemy(Enemy::Type type, float x, float y) {
+    auto enemy = std::make_unique<Enemy>(type, x, y);
+    Enemy* enemyPtr = enemy.get();
+    mEnemies.push_back(std::move(enemy));
+    return enemyPtr;
 }
 
 void Game::spawnBoss(std::unique_ptr<Boss> boss) {
@@ -913,11 +918,11 @@ void Game::spawnBoss(std::unique_ptr<Boss> boss) {
     mLevelTime = sf::Time::Zero;
 }
 
-void Game::spawnEnemyBullet(const sf::Vector2f& position, const sf::Vector2f& velocity, Bullet::Style style, int damage) {
-    mBullets.emplace_back(position, velocity, true, damage, Bullet::Type::Straight, style);
+void Game::spawnEnemyBullet(const sf::Vector2f& position, const sf::Vector2f& velocity, Bullet::Style style, int damage, sf::Time lifetime) {
+    mBullets.emplace_back(position, velocity, true, damage, Bullet::Type::Straight, style, lifetime);
 }
 
-void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style, int damage) {
+void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style, int damage, sf::Time lifetime) {
     if (count <= 0 || speed <= 0.f) return;
 
     sf::Vector2f direction = target - origin;
@@ -936,11 +941,11 @@ void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target
     for (int i = 0; i < count; ++i) {
         float angle = baseAngle + startOffset + step * static_cast<float>(i);
         sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
-        spawnEnemyBullet(origin, velocity, style, damage);
+        spawnEnemyBullet(origin, velocity, style, damage, lifetime);
     }
 }
 
-void Game::fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees, Bullet::Style style, int damage) {
+    void Game::fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees, Bullet::Style style, int damage, sf::Time lifetime) {
     if (count <= 0 || speed <= 0.f) return;
 
     float baseAngle = baseAngleDegrees * 3.14159265f / 180.f;
@@ -949,7 +954,7 @@ void Game::fireRingPattern(const sf::Vector2f& origin, int count, float speed, f
     for (int i = 0; i < count; ++i) {
         float angle = baseAngle + step * static_cast<float>(i);
         sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
-        spawnEnemyBullet(origin, velocity, style, damage);
+        spawnEnemyBullet(origin, velocity, style, damage, lifetime);
     }
 }
 

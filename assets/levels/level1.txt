@@ -7,6 +7,10 @@
 # +dt COMMAND ... -> shorthand: advance dt then execute command
 # COMMAND ...     -> execute at current cursor time
 
+# Path templates (reusable)
+PATH_DEFINE zigzag_mid 180 140 420 140 300 220
+PATH_DEFINE arc_top 140 120 300 180 460 120
+
 # Wave 1
 TIME 1.0
 SPAWN BASIC 100 -20
@@ -37,6 +41,10 @@ SPAWN BASIC 400 -20
 # Wave 4 
 TIME 10.0
 SPAWN_LINE SNIPER 9 100 -20 50 0
+TIME 11.5
+SPAWN_PATH_USE SNIPER 300 -40 180 1 0.4 zigzag_mid
+TIME 12.0
+SPAWN_PATH_EASE_USE BASIC 140 -20 220 0 0.2 arc_top
 
 # Wave 5
 TIME 12.0
@@ -63,7 +71,7 @@ TIME 24.0
 SPAWN ELITE 200 -40
 SPAWN ELITE 400 -40
 TIME 26.0
-EMITTER_AIMED_FAN 300 140 7 46 260 0.35 3.2 NEEDLE 2
+EMITTER_AIMED_FAN 300 140 7 46 260 0.35 3.2 NEEDLE 2 5.0
 
 # Wave 7
 TIME 34.0

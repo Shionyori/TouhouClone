@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <functional>
+#include <unordered_map>
 #include "Bullet.h"
 
 // Forward declaration
@@ -29,6 +30,7 @@ struct BarrageEmitter {
     float angleStepDeg = 0.f;
     Bullet::Style style = Bullet::Style::EnemyOrb;
     int damage = 1;
+    float bulletLifetimeSec = 0.f;
     sf::Time interval = sf::seconds(0.2f);
     sf::Time duration = sf::seconds(1.f);
     sf::Time elapsed = sf::Time::Zero;
@@ -47,6 +49,7 @@ private:
     Game& mGame;
     std::vector<LevelEvent> mEvents;
     std::vector<BarrageEmitter> mEmitters;
+    std::unordered_map<std::string, std::vector<sf::Vector2f>> mPathTemplates;
     sf::Time mCurrentTime;
     int mCurrentEventIndex;
     
