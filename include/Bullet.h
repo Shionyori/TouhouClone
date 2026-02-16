@@ -8,7 +8,17 @@ public:
         Homing
     };
 
-    Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy = false, int damage = 1, Type type = Type::Straight);
+    enum class Style {
+        Auto,
+        PlayerMain,
+        PlayerHoming,
+        EnemyOrb,
+        EnemyNeedle,
+        EnemyDiamond,
+        EnemyRing
+    };
+
+    Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy = false, int damage = 1, Type type = Type::Straight, Style style = Style::Auto);
     virtual void draw(sf::RenderWindow& window) const override;
     virtual void update(sf::Time deltaTime) override;
     
@@ -20,6 +30,7 @@ public:
     bool isEnemyBullet() const { return mIsEnemy; }
     int getDamage() const { return mDamage; }
     Type getType() const { return mType; }
+    Style getStyle() const { return mStyle; }
     
     bool isActive() const { return mIsActive; }
     void destroy() { mIsActive = false; }
@@ -28,11 +39,17 @@ public:
     void graze() { mIsGrazed = true; }
 
 private:
-    sf::CircleShape mShape;
+    sf::CircleShape mCircleShape;
+    sf::ConvexShape mPolygonShape;
+    bool mUsePolygonShape;
     float mHitboxRadius;
     bool mIsEnemy;
     int mDamage;
     bool mIsActive;
     bool mIsGrazed;
     Type mType;
+    Style mStyle;
+
+    void applyVisualStyle();
+    void syncShapePosition();
 };

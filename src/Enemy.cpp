@@ -153,7 +153,7 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
                     float angleDeg = mSpiralAngle + (360.f / ways) * i;
                     float rad = angleDeg * 3.14159265f / 180.f;
                     sf::Vector2f velocity(std::cos(rad) * speed, std::sin(rad) * speed);
-                    bullets.emplace_back(getPosition(), velocity, true, 1);
+                    bullets.emplace_back(getPosition(), velocity, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyRing);
                 }
                 
                 mSpiralAngle += 8.f; // Rotation speed
@@ -188,7 +188,7 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
 
             if (mType == Basic) {
                 // Shoot straight down
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, mBulletSpeed), true));
+                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, mBulletSpeed), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyOrb));
             }
             else if (mType == Sniper) {
                 // Aim at player
@@ -196,17 +196,17 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
                 float dy = playerPos.y - pos.y;
                 float angle = std::atan2(dy, dx);
                 float speed = mBulletSpeed;
-                bullets.push_back(Bullet(pos, sf::Vector2f(std::cos(angle) * speed, std::sin(angle) * speed), true));
+                bullets.push_back(Bullet(pos, sf::Vector2f(std::cos(angle) * speed, std::sin(angle) * speed), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
             }
             else if (mType == Tank) {
                 // 3-way spread
                 float speed = mBulletSpeed;
                 // Center
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, speed), true));
+                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, speed), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
                 // Left diagonal (approx 30 degrees)
-                bullets.push_back(Bullet(pos, sf::Vector2f(-speed * 0.5f, speed * 0.866f), true));
+                bullets.push_back(Bullet(pos, sf::Vector2f(-speed * 0.5f, speed * 0.866f), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
                 // Right diagonal
-                bullets.push_back(Bullet(pos, sf::Vector2f(speed * 0.5f, speed * 0.866f), true));
+                bullets.push_back(Bullet(pos, sf::Vector2f(speed * 0.5f, speed * 0.866f), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
             }
         }
     }

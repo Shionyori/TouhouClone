@@ -3,6 +3,7 @@
 #include <vector>
 #include <string>
 #include <functional>
+#include "Bullet.h"
 
 // Forward declaration
 class Game;
@@ -11,6 +12,27 @@ struct LevelEvent {
     sf::Time time;
     std::function<void(Game&)> action;
     bool executed = false;
+};
+
+struct BarrageEmitter {
+    enum class Kind {
+        Ring,
+        AimedFan
+    };
+
+    Kind kind = Kind::Ring;
+    sf::Vector2f origin;
+    int count = 0;
+    float spreadDeg = 0.f;
+    float speed = 0.f;
+    float angleDeg = 0.f;
+    float angleStepDeg = 0.f;
+    Bullet::Style style = Bullet::Style::EnemyOrb;
+    int damage = 1;
+    sf::Time interval = sf::seconds(0.2f);
+    sf::Time duration = sf::seconds(1.f);
+    sf::Time elapsed = sf::Time::Zero;
+    sf::Time fireTimer = sf::Time::Zero;
 };
 
 class LevelManager {
@@ -24,6 +46,7 @@ public:
 private:
     Game& mGame;
     std::vector<LevelEvent> mEvents;
+    std::vector<BarrageEmitter> mEmitters;
     sf::Time mCurrentTime;
     int mCurrentEventIndex;
     

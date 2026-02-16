@@ -20,6 +20,10 @@ public:
     // Methods for LevelManager to control the game
     void spawnEnemy(Enemy::Type type, float x, float y);
     void spawnBoss(std::unique_ptr<Boss> boss);
+    void spawnEnemyBullet(const sf::Vector2f& position, const sf::Vector2f& velocity, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1);
+    void fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1);
+    void fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees = 0.f, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1);
+    sf::Vector2f getPlayerPosition() const;
 
 private:
     void processEvents();

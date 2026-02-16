@@ -912,3 +912,47 @@ void Game::spawnBoss(std::unique_ptr<Boss> boss) {
     mFireTimer = sf::Time::Zero;
     mLevelTime = sf::Time::Zero;
 }
+
+void Game::spawnEnemyBullet(const sf::Vector2f& position, const sf::Vector2f& velocity, Bullet::Style style, int damage) {
+    mBullets.emplace_back(position, velocity, true, damage, Bullet::Type::Straight, style);
+}
+
+void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style, int damage) {
+    if (count <= 0 || speed <= 0.f) return;
+
+    sf::Vector2f direction = target - origin;
+    float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
+    if (length <= 0.0001f) {
+        direction = sf::Vector2f(0.f, 1.f);
+    } else {
+        direction /= length;
+    }
+
+    float baseAngle = std::atan2(direction.y, direction.x);
+    float spreadRad = spreadDegrees * 3.14159265f / 180.f;
+    float startOffset = -spreadRad * 0.5f;
+    float step = (count == 1) ? 0.f : spreadRad / static_cast<float>(count - 1);
+
+    for (int i = 0; i < count; ++i) {
+        float angle = baseAngle + startOffset + step * static_cast<float>(i);
+        sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
+        spawnEnemyBullet(origin, velocity, style, damage);
+    }
+}
+
+void Game::fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees, Bullet::Style style, int damage) {
+    if (count <= 0 || speed <= 0.f) return;
+
+    float baseAngle = baseAngleDegrees * 3.14159265f / 180.f;
+    float step = (2.f * 3.14159265f) / static_cast<float>(count);
+
+    for (int i = 0; i < count; ++i) {
+        float angle = baseAngle + step * static_cast<float>(i);
+        sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
+        spawnEnemyBullet(origin, velocity, style, damage);
+    }
+}
+
+sf::Vector2f Game::getPlayerPosition() const {
+    return mPlayer ? mPlayer->getPosition() : sf::Vector2f(300.f, 700.f);
+}

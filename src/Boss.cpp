@@ -191,7 +191,7 @@ public:
                     float c = std::cos(angle);
                     float s = std::sin(angle);
                     sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                    bullets.push_back(Bullet(pos, spreadDir * speed, true));
+                    bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
                 }
                 
                 mFireTimer = sf::seconds(0.8f);
@@ -211,7 +211,7 @@ public:
                     float c = std::cos(angle);
                     float s = std::sin(angle);
                     sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                    bullets.push_back(Bullet(pos, spreadDir * speed, true));
+                    bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
                 }
                 
                 mFireTimer = sf::seconds(0.5f);
@@ -239,7 +239,7 @@ public:
                         float c = std::cos(angle);
                         float s = std::sin(angle);
                         sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                        bullets.push_back(Bullet(pos, spreadDir * speed, true));
+                        bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
                     }
 
                     mFireTimer = sf::seconds(0.8f);
@@ -268,11 +268,11 @@ public:
                 for (int i = 0; i < count; ++i) {
                     float angle = angleOffset + i * (6.28f / count);
                     sf::Vector2f dir(std::cos(angle), std::sin(angle));
-                    bullets.push_back(Bullet(pos, dir * speed, true));
+                    bullets.push_back(Bullet(pos, dir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyRing));
                     
                     float angle2 = -angleOffset + i * (6.28f / count);
                     sf::Vector2f dir2(std::cos(angle2), std::sin(angle2));
-                    bullets.push_back(Bullet(pos, dir2 * (speed * 0.8f), true));
+                    bullets.push_back(Bullet(pos, dir2 * (speed * 0.8f), true, 1, Bullet::Type::Straight, Bullet::Style::EnemyOrb));
                 }
                 
                 mFireTimer = sf::seconds(0.15f);
