@@ -51,7 +51,7 @@ public:
     void setCustomAttackBehavior(const AttackBehavior& behavior);
     void clearCustomAttackBehavior();
 
-    void setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime = sf::Time::Zero, bool easeInOut = false);
+    void setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime = sf::Time::Zero, bool easeInOut = false, bool useCurve = false, float curveTension = 0.0f);
     void clearWaypointPath();
 
     bool isDestroyed() const;

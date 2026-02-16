@@ -94,7 +94,7 @@ sudo apt-get install libsfml-dev
 - 敌机生成：`SPAWN`、`SPAWN_LINE`
 - 敌机参数化：`SPAWN_CUSTOM`、`SPAWN_CUSTOM_PATH_USE`
 - 敌机模板：`ENEMY_DEFINE`、`ENEMY_SPAWN`、`ENEMY_SPAWN_PATH`
-- 路径：`PATH_DEFINE`、`SPAWN_PATH`、`SPAWN_PATH_USE`、`SPAWN_PATH_EASE`、`SPAWN_PATH_EASE_USE`
+- 路径：`PATH_DEFINE`、`SPAWN_PATH`、`SPAWN_PATH_USE`、`SPAWN_PATH_EASE`、`SPAWN_PATH_EASE_USE`、`SPAWN_PATH_CURVE`、`SPAWN_PATH_CURVE_USE`
 - 弹幕：`BARRAGE_FAN`、`BARRAGE_AIMED_FAN`、`BARRAGE_RING`
 - 持续发射器：`EMITTER_RING`、`EMITTER_AIMED_FAN`
 - Boss：`BOSS`
@@ -104,6 +104,18 @@ sudo apt-get install libsfml-dev
 - `TYPE`：`BASIC`、`SNIPER`、`TANK`、`ELITE`
 - `attackPattern`：`DOWN`、`AIMED`、`SPREAD3`、`SPIRAL4`、`RING8`
 - `style` / `bulletStyle`：`ORB`、`NEEDLE`、`DIAMOND`、`RING`
+
+路径模式补充：
+- `ENEMY_SPAWN_PATH` / `SPAWN_CUSTOM_PATH_USE` 中 `easeFlag` 含义：
+   - `0`：线性路径
+   - `1`：缓动路径（ease-in-out）
+   - `2`：曲线路径（Catmull-Rom 平滑）
+- 曲线路径可选张力参数：
+   - `ENEMY_SPAWN_PATH ... easeFlag pathName [curveTension]`
+   - `SPAWN_CUSTOM_PATH_USE ... easeFlag pathName [curveTension]`
+   - `SPAWN_PATH_CURVE ... holdSec [curveTension] x1 y1 ...`
+   - `SPAWN_PATH_CURVE_USE ... holdSec pathName [curveTension]`
+   - `curveTension` 取值建议 `0.0 ~ 1.0`：越小越圆滑，越大越接近折线。
 
 ### 脚本告警
 

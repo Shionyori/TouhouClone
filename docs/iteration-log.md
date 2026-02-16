@@ -588,6 +588,44 @@
 
 ---
 
+## 2026-02-17 迭代 #019
+
+### 1) 目标
+
+- 解决曲线路径移动不连续问题，并提供可调曲线手感参数。
+
+### 2) 本次修改
+
+- 修复路径卡顿：
+	- `holdSec = 0` 时，段落结束后直接进入下一段，不再进入等待态。
+	- 曲线模式下忽略停留时间，避免采样点触发逐点停顿。
+- 曲线路径升级为可调张力（Cardinal Spline）：
+	- `Enemy::setWaypointPath` 增加 `curveTension` 参数。
+	- `curveTension` 建议范围 `0.0 ~ 1.0`（越小越圆滑，越大越贴折线）。
+- `LevelManager` 新增/扩展曲线参数解析：
+	- `SPAWN_PATH_CURVE ... holdSec [curveTension] ...`
+	- `SPAWN_PATH_CURVE_USE ... pathName [curveTension]`
+	- `ENEMY_SPAWN_PATH ... easeFlag pathName [curveTension]`
+	- `SPAWN_CUSTOM_PATH_USE ... easeFlag pathName [curveTension]`
+- `level1` 中主要曲线路径波次增加了实际 `curveTension` 示例值。
+- `README` 与 `LEVEL_SCRIPT_REFERENCE` 同步语法更新。
+
+### 3) 验证方式
+
+- 构建通过，相关文件无编译错误。
+- 实际关卡中曲线移动由“顿挫”变为连续过渡。
+
+### 4) 发现的问题 / 风险
+
+- `curveTension` 过高会接近折线，建议按波次逐段微调。
+
+### 5) 下次迭代候选
+
+- 给路径系统增加可选“采样密度”参数，适配超长/超复杂曲线。
+- 增加调试可视化（路径点与采样轨迹开关）。
+
+---
+
 ## 模板（复制使用）
 
 ## YYYY-MM-DD 迭代 #XXX

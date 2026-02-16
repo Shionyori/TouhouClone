@@ -39,30 +39,40 @@
 - `SPAWN_PATH_USE TYPE x y speed loop holdSec pathName`
 - `SPAWN_PATH_EASE TYPE x y speed loop holdSec x1 y1 x2 y2 ...`
 - `SPAWN_PATH_EASE_USE TYPE x y speed loop holdSec pathName`
+- `SPAWN_PATH_CURVE TYPE x y speed loop holdSec [curveTension] x1 y1 x2 y2 ...`
+- `SPAWN_PATH_CURVE_USE TYPE x y speed loop holdSec pathName [curveTension]`
 
 参数说明：
 - `loop`：`0/1`，是否循环路径。
 - `holdSec`：到达路径点后的停留时长。
 - `SPAWN_PATH_EASE*`：与 `SPAWN_PATH*` 相同参数，但启用缓动移动。
+- `SPAWN_PATH_CURVE*`：与 `SPAWN_PATH*` 相同参数，但启用曲线插值移动（Catmull-Rom）。
+- `curveTension`（可选，默认 `0`）：建议范围 `0.0 ~ 1.0`，越小越圆滑，越大越接近折线。
 
 ### 2.3 敌机参数化生成
 
 - `SPAWN_CUSTOM TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage`
-- `SPAWN_CUSTOM_PATH_USE TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage pathSpeed loop holdSec easeFlag pathName`
+- `SPAWN_CUSTOM_PATH_USE TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage pathSpeed loop holdSec easeFlag pathName [curveTension]`
 
 说明：
 - `SPAWN_CUSTOM*` 用于完全参数化敌机战斗行为。
-- `easeFlag`：`0/1`，是否启用缓动路径。
+- `easeFlag` 路径模式：
+  - `0`：线性路径
+  - `1`：缓动路径（ease-in-out）
+  - `2`：曲线路径（Catmull-Rom 平滑）
+- 当 `easeFlag = 2` 时，可在 `pathName` 后追加可选 `curveTension`。
 
 ### 2.4 敌机模板复用（推荐）
 
 - `ENEMY_DEFINE name TYPE hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage`
 - `ENEMY_SPAWN name x y`
-- `ENEMY_SPAWN_PATH name x y pathSpeed loop holdSec easeFlag pathName`
+- `ENEMY_SPAWN_PATH name x y pathSpeed loop holdSec easeFlag pathName [curveTension]`
 
 说明：
 - 适合复用常见敌机配置，减少长参数重复。
 - 模板作用域为当前关卡文件。
+- `easeFlag` 的模式定义与 `SPAWN_CUSTOM_PATH_USE` 一致（`0/1/2`）。
+- 当 `easeFlag = 2` 时，可在 `pathName` 后追加可选 `curveTension`。
 
 ### 2.5 弹幕原语（一次性）
 

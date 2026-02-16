@@ -1,4 +1,5 @@
 #include "Bullet.h"
+#include <cmath>
 
 Bullet::Bullet(sf::Vector2f position, sf::Vector2f velocity, bool isEnemy, int damage, Type type, Style style, sf::Time lifetime)
 : mIsEnemy(isEnemy)
@@ -144,6 +145,12 @@ void Bullet::syncShapePosition() {
     const sf::Vector2f position = getPosition();
     if (mUsePolygonShape) {
         mPolygonShape.setPosition(position);
+        const sf::Vector2f velocity = getVelocity();
+        const float speedSq = velocity.x * velocity.x + velocity.y * velocity.y;
+        if (speedSq > 0.0001f) {
+            float angleDeg = std::atan2(velocity.y, velocity.x) * 180.f / 3.14159265f;
+            mPolygonShape.setRotation(angleDeg + 90.f);
+        }
     } else {
         mCircleShape.setPosition(position);
     }

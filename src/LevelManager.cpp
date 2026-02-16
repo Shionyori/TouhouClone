@@ -254,11 +254,16 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             float holdSec = 0.f;
             int easeFlag = 0;
             std::string pathName;
+            float curveTension = 0.f;
             if (!parseRequiredString(templateName, "templateName") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
                 !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec") ||
                 !parseRequiredInt(easeFlag, "easeFlag") || !parseRequiredString(pathName, "pathName")) return;
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, lineNo, warn](Game& game) {
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
                 auto enemyIt = mEnemyTemplates.find(templateName);
                 if (enemyIt == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_PATH references undefined template: " + templateName);
@@ -274,7 +279,9 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 Enemy* enemy = game.spawnEnemy(enemyIt->second.type, x, y);
                 if (enemy) {
                     enemy->setCombatConfig(enemyIt->second.combatConfig, true);
-                    enemy->setWaypointPath(pathIt->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), easeFlag != 0);
+                    bool useEase = (easeFlag == 1);
+                    bool useCurve = (easeFlag == 2);
+                    enemy->setWaypointPath(pathIt->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), useEase, useCurve, curveTension);
                 }
             }});
         }
@@ -335,6 +342,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             float holdSec = 0.f;
             int easeFlag = 0;
             std::string pathName;
+            float curveTension = 0.f;
 
             if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
                 !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
@@ -344,11 +352,15 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec") ||
                 !parseRequiredInt(easeFlag, "easeFlag") || !parseRequiredString(pathName, "pathName")) return;
 
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+
             Enemy::Type type = parseEnemyType(typeStr);
             Enemy::AttackPattern pattern = parseAttackPattern(patternStr);
             Bullet::Style style = parseBulletStyle(styleStr);
 
-            mEvents.push_back({sf::seconds(time), [this, type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, pathSpeed, loopFlag, holdSec, easeFlag, pathName, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
                 Enemy* enemy = game.spawnEnemy(type, x, y);
                 if (!enemy) return;
 
@@ -366,7 +378,9 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
                 auto it = mPathTemplates.find(pathName);
                 if (it != mPathTemplates.end() && !it->second.empty()) {
-                    enemy->setWaypointPath(it->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), easeFlag != 0);
+                    bool useEase = (easeFlag == 1);
+                    bool useCurve = (easeFlag == 2);
+                    enemy->setWaypointPath(it->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), useEase, useCurve, curveTension);
                 } else {
                     warn(lineNo, "SPAWN_CUSTOM_PATH_USE references undefined or empty path template: " + pathName);
                 }
@@ -489,6 +503,68 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                     enemy->setWaypointPath(it->second, speed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), true);
                 } else {
                     warn(lineNo, "SPAWN_PATH_EASE_USE references undefined or empty path template: " + pathName);
+                }
+            }});
+        }
+        else if (command == "SPAWN_PATH_CURVE") {
+            std::string typeStr;
+            float x = 0.f;
+            float y = 0.f;
+            float speed = 0.f;
+            int loopFlag = 0;
+            float holdSec = 0.f;
+            float tension = 0.f;
+            if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequired(speed, "speed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec")) return;
+
+            if (!(ss >> tension)) {
+                tension = 0.f;
+            }
+
+            std::vector<sf::Vector2f> waypoints;
+            float px = 0.f, py = 0.f;
+            while (ss >> px >> py) {
+                waypoints.emplace_back(px, py);
+            }
+
+            if (waypoints.empty()) {
+                warn(lineNo, "SPAWN_PATH_CURVE requires waypoint pairs.");
+                return;
+            }
+
+            Enemy::Type type = parseEnemyType(typeStr);
+            mEvents.push_back({sf::seconds(time), [type, x, y, speed, loopFlag, holdSec, tension, waypoints](Game& game) {
+                Enemy* enemy = game.spawnEnemy(type, x, y);
+                if (enemy && !waypoints.empty()) {
+                    enemy->setWaypointPath(waypoints, speed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), false, true, tension);
+                }
+            }});
+        }
+        else if (command == "SPAWN_PATH_CURVE_USE") {
+            std::string typeStr;
+            float x = 0.f;
+            float y = 0.f;
+            float speed = 0.f;
+            int loopFlag = 0;
+            float holdSec = 0.f;
+            std::string pathName;
+            float tension = 0.f;
+            if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequired(speed, "speed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec") ||
+                !parseRequiredString(pathName, "pathName")) return;
+
+            if (!(ss >> tension)) {
+                tension = 0.f;
+            }
+
+            Enemy::Type type = parseEnemyType(typeStr);
+            mEvents.push_back({sf::seconds(time), [this, type, x, y, speed, loopFlag, holdSec, pathName, tension, lineNo, warn](Game& game) {
+                Enemy* enemy = game.spawnEnemy(type, x, y);
+                auto it = mPathTemplates.find(pathName);
+                if (enemy && it != mPathTemplates.end() && !it->second.empty()) {
+                    enemy->setWaypointPath(it->second, speed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), false, true, tension);
+                } else {
+                    warn(lineNo, "SPAWN_PATH_CURVE_USE references undefined or empty path template: " + pathName);
                 }
             }});
         }

@@ -336,22 +336,38 @@ void Game::update(sf::Time deltaTime) {
                 float length = std::sqrt(direction.x * direction.x + direction.y * direction.y);
                 if (length > 0) {
                     direction /= length;
-                    float speed = 800.f; // Homing speed
-                    
-                    // Smooth turn
+                    constexpr float homingSpeed = 700.f;
+                    constexpr float closeLockDistance = 26.f;
+                    float deltaSeconds = std::max(0.0001f, deltaTime.asSeconds());
+
                     sf::Vector2f currentVel = bullet.getVelocity();
-                    
-                    // Lerp for curve
-                    float turnRate = 10.0f * deltaTime.asSeconds(); // Adjust turn rate
-                    sf::Vector2f newVel = currentVel + (direction * speed - currentVel) * turnRate;
-                    
-                    // Normalize to maintain speed
-                    float newSpeed = std::sqrt(newVel.x * newVel.x + newVel.y * newVel.y);
-                    if (newSpeed > 0) {
-                        newVel = (newVel / newSpeed) * speed;
+                    float currentSpeed = std::sqrt(currentVel.x * currentVel.x + currentVel.y * currentVel.y);
+
+                    if (length <= closeLockDistance) {
+                        float arrivalSpeed = std::min(homingSpeed, length / deltaSeconds);
+                        bullet.setVelocity(direction * arrivalSpeed);
+                    } else {
+                        sf::Vector2f currentDir = direction;
+                        if (currentSpeed > 0.001f) {
+                            currentDir = currentVel / currentSpeed;
+                        }
+
+                        float dot = currentDir.x * direction.x + currentDir.y * direction.y;
+                        dot = std::clamp(dot, -1.f, 1.f);
+                        float angle = std::acos(dot);
+                        float maxTurn = 7.5f * deltaSeconds;
+                        float blend = (angle > 0.0001f) ? std::min(1.f, maxTurn / angle) : 1.f;
+
+                        sf::Vector2f steerDir = currentDir + (direction - currentDir) * blend;
+                        float steerLen = std::sqrt(steerDir.x * steerDir.x + steerDir.y * steerDir.y);
+                        if (steerLen > 0.0001f) {
+                            steerDir /= steerLen;
+                        } else {
+                            steerDir = direction;
+                        }
+
+                        bullet.setVelocity(steerDir * homingSpeed);
                     }
-                    
-                    bullet.setVelocity(newVel);
                 }
             }
         }

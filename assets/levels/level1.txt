@@ -1,7 +1,7 @@
 # Level 1 Configuration (rewritten)
 # Goals:
 # 1) Side-entry queues with natural pathing (not plain translation)
-# 2) Ordered bottom-entry squad: rise -> orbit near top-mid -> descend in order
+# 2) Ordered top-entry squad: enter -> orbit near top-mid -> descend in order
 # 3) Rich patterns with clear difficulty ramp before boss
 
 # Path templates
@@ -30,20 +30,20 @@ ENEMY_DEFINE elite_ring   ELITE 70  0 0.15 1 0.00 180 SPIRAL4 RING    1
 # Phase A (0s - 14s): warm-up / side lanes
 # ------------------------
 TIME 1.0
-ENEMY_SPAWN_PATH scout_side -40 80 170 0 0.15 1 side_left_s
-+0.40 ENEMY_SPAWN_PATH scout_side 640 80 170 0 0.15 1 side_right_s
-+0.40 ENEMY_SPAWN_PATH scout_side -40 40 180 0 0.15 1 side_left_s
-+0.40 ENEMY_SPAWN_PATH scout_side 640 40 180 0 0.15 1 side_right_s
+ENEMY_SPAWN_PATH scout_side -40 80 170 0 0.15 2 side_left_s 0.20
++0.40 ENEMY_SPAWN_PATH scout_side 640 80 170 0 0.15 2 side_right_s 0.20
++0.40 ENEMY_SPAWN_PATH scout_side -40 40 180 0 0.15 2 side_left_s 0.20
++0.40 ENEMY_SPAWN_PATH scout_side 640 40 180 0 0.15 2 side_right_s 0.20
 
 TIME 4.8
 SPAWN_LINE BASIC 6 130 -30 70 0
 +0.30 BARRAGE_FAN 300 130 300 700 7 60 210 ORB 1 5.0
 
 TIME 7.5
-ENEMY_SPAWN_PATH sniper_side -50 120 200 0 0.20 1 side_left_dive
-+0.45 ENEMY_SPAWN_PATH sniper_side 650 120 200 0 0.20 1 side_right_dive
-+0.45 ENEMY_SPAWN_PATH sniper_side -50 70 210 0 0.20 1 side_left_dive
-+0.45 ENEMY_SPAWN_PATH sniper_side 650 70 210 0 0.20 1 side_right_dive
+ENEMY_SPAWN_PATH sniper_side -50 120 200 0 0.20 2 side_left_dive 0.28
++0.45 ENEMY_SPAWN_PATH sniper_side 650 120 200 0 0.20 2 side_right_dive 0.28
++0.45 ENEMY_SPAWN_PATH sniper_side -50 70 210 0 0.20 2 side_left_dive 0.28
++0.45 ENEMY_SPAWN_PATH sniper_side 650 70 210 0 0.20 2 side_right_dive 0.28
 
 TIME 11.8
 BARRAGE_RING 300 170 10 170 0 RING 1 4.5
@@ -52,14 +52,14 @@ BARRAGE_RING 300 170 10 170 0 RING 1 4.5
 # Phase B (14s - 30s): ordered top-entry orbit squad
 # ------------------------
 TIME 14.0
-ENEMY_SPAWN_PATH orbiter 140 -80 175 0 0.25 1 orbit_left_exit
-+0.35 ENEMY_SPAWN_PATH orbiter 180 -80 175 0 0.25 1 orbit_left_exit
-+0.35 ENEMY_SPAWN_PATH orbiter 220 -80 175 0 0.25 1 orbit_left_exit
+ENEMY_SPAWN_PATH orbiter 140 -80 175 0 0.25 2 orbit_left_exit 0.12
++0.35 ENEMY_SPAWN_PATH orbiter 180 -80 175 0 0.25 2 orbit_left_exit 0.12
++0.35 ENEMY_SPAWN_PATH orbiter 220 -80 175 0 0.25 2 orbit_left_exit 0.12
 
 TIME 15.1
-ENEMY_SPAWN_PATH orbiter 460 -80 175 0 0.25 1 orbit_right_exit
-+0.35 ENEMY_SPAWN_PATH orbiter 420 -80 175 0 0.25 1 orbit_right_exit
-+0.35 ENEMY_SPAWN_PATH orbiter 380 -80 175 0 0.25 1 orbit_right_exit
+ENEMY_SPAWN_PATH orbiter 460 -80 175 0 0.25 2 orbit_right_exit 0.12
++0.35 ENEMY_SPAWN_PATH orbiter 420 -80 175 0 0.25 2 orbit_right_exit 0.12
++0.35 ENEMY_SPAWN_PATH orbiter 380 -80 175 0 0.25 2 orbit_right_exit 0.12
 
 # Support fire while orbit squad is looping near upper-mid area
 TIME 17.0
@@ -88,10 +88,10 @@ TIME 36.5
 BARRAGE_FAN 300 140 300 700 11 78 235 DIAMOND 1 5.0
 
 TIME 39.5
-ENEMY_SPAWN_PATH diver_fast -40 110 230 0 0.10 1 side_left_dive
-+0.30 ENEMY_SPAWN_PATH diver_fast 640 110 230 0 0.10 1 side_right_dive
-+0.30 ENEMY_SPAWN_PATH diver_fast -40 60 235 0 0.10 1 side_left_dive
-+0.30 ENEMY_SPAWN_PATH diver_fast 640 60 235 0 0.10 1 side_right_dive
+ENEMY_SPAWN_PATH diver_fast -40 110 230 0 0.10 2 side_left_dive 0.35
++0.30 ENEMY_SPAWN_PATH diver_fast 640 110 230 0 0.10 2 side_right_dive 0.35
++0.30 ENEMY_SPAWN_PATH diver_fast -40 60 235 0 0.10 2 side_left_dive 0.35
++0.30 ENEMY_SPAWN_PATH diver_fast 640 60 235 0 0.10 2 side_right_dive 0.35
 
 TIME 43.0
 EMITTER_AIMED_FAN 300 150 7 40 260 0.30 3.4 NEEDLE 2 5.2
@@ -104,7 +104,7 @@ SPAWN_LINE TANK 3 180 -40 120 0
 +0.60 BARRAGE_RING 300 180 14 190 8 RING 1 5.0
 
 TIME 51.0
-ENEMY_SPAWN_PATH elite_ring 300 -60 155 0 0.20 1 mid_arc
+ENEMY_SPAWN_PATH elite_ring 300 -60 155 0 0.20 2 mid_arc 0.18
 EMITTER_RING 300 180 14 190 0 10 0.24 4.8 RING 1 5.5
 
 TIME 56.5

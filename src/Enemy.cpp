@@ -2,6 +2,50 @@
 #include <cmath>
 #include <algorithm>
 
+namespace {
+sf::Vector2f cardinalSpline(const sf::Vector2f& p0, const sf::Vector2f& p1, const sf::Vector2f& p2, const sf::Vector2f& p3, float t, float tension) {
+    float clampedTension = std::clamp(tension, 0.f, 1.f);
+    float tangentScale = (1.f - clampedTension) * 0.5f;
+    sf::Vector2f m1 = (p2 - p0) * tangentScale;
+    sf::Vector2f m2 = (p3 - p1) * tangentScale;
+
+    float t2 = t * t;
+    float t3 = t2 * t;
+
+    float h00 = 2.f * t3 - 3.f * t2 + 1.f;
+    float h10 = t3 - 2.f * t2 + t;
+    float h01 = -2.f * t3 + 3.f * t2;
+    float h11 = t3 - t2;
+
+    return h00 * p1 + h10 * m1 + h01 * p2 + h11 * m2;
+}
+
+std::vector<sf::Vector2f> buildCurveSamples(const std::vector<sf::Vector2f>& waypoints, float tension) {
+    if (waypoints.size() < 3) {
+        return waypoints;
+    }
+
+    constexpr int samplesPerSegment = 8;
+    std::vector<sf::Vector2f> sampled;
+    sampled.reserve((waypoints.size() - 1) * samplesPerSegment + 1);
+    sampled.push_back(waypoints.front());
+
+    for (std::size_t i = 0; i + 1 < waypoints.size(); ++i) {
+        const sf::Vector2f& p0 = (i == 0) ? waypoints[i] : waypoints[i - 1];
+        const sf::Vector2f& p1 = waypoints[i];
+        const sf::Vector2f& p2 = waypoints[i + 1];
+        const sf::Vector2f& p3 = (i + 2 < waypoints.size()) ? waypoints[i + 2] : waypoints[i + 1];
+
+        for (int s = 1; s <= samplesPerSegment; ++s) {
+            float t = static_cast<float>(s) / static_cast<float>(samplesPerSegment);
+            sampled.push_back(cardinalSpline(p0, p1, p2, p3, t, tension));
+        }
+    }
+
+    return sampled;
+}
+}
+
 Enemy::Enemy(Type type, float x, float y)
 : mType(type)
 , mHitpoints(1)
@@ -145,8 +189,20 @@ void Enemy::update(sf::Time deltaTime) {
             if (t >= 1.f) {
                 setPosition(mWaypointSegmentTarget);
                 mWaypointSegmentActive = false;
-                mWaypointHolding = true;
-                mWaypointHoldTimer = sf::Time::Zero;
+                if (mWaypointHoldTime > sf::Time::Zero) {
+                    mWaypointHolding = true;
+                    mWaypointHoldTimer = sf::Time::Zero;
+                } else {
+                    mWaypointHolding = false;
+                    mWaypointHoldTimer = sf::Time::Zero;
+                    if (mCurrentWaypointIndex + 1 < mWaypointPath.size()) {
+                        ++mCurrentWaypointIndex;
+                    } else if (mWaypointLoop) {
+                        mCurrentWaypointIndex = 0;
+                    } else {
+                        mUseWaypointPath = false;
+                    }
+                }
             }
         }
 
@@ -369,17 +425,17 @@ void Enemy::clearCustomAttackBehavior() {
     mCustomAttackBehavior = nullptr;
 }
 
-void Enemy::setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut) {
+void Enemy::setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut, bool useCurve, float curveTension) {
     if (waypoints.empty()) return;
 
     mUseWaypointPath = true;
-    mWaypointPath = waypoints;
+    mWaypointPath = (useCurve ? buildCurveSamples(waypoints, curveTension) : waypoints);
     mCurrentWaypointIndex = 0;
     mWaypointSpeed = std::max(10.f, speed);
     mWaypointLoop = loop;
-    mWaypointHoldTime = holdTime;
+    mWaypointHoldTime = useCurve ? sf::Time::Zero : holdTime;
     mWaypointHoldTimer = sf::Time::Zero;
-    mWaypointEaseInOut = easeInOut;
+    mWaypointEaseInOut = (easeInOut && !useCurve);
     mWaypointHolding = false;
     mWaypointSegmentActive = false;
     mWaypointSegmentElapsed = sf::Time::Zero;
