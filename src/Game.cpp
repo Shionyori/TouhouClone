@@ -35,8 +35,8 @@ Game::Game()
 , mGrazeChainTimer(sf::Time::Zero)
 , mGrazeFlashTimer(sf::Time::Zero)
 , mStageTransitionTimer(sf::Time::Zero)
-, mStageFreeMoveDuration(sf::seconds(1.8f))
-, mStageFadeDuration(sf::seconds(1.1f))
+, mStageFreeMoveDuration(sf::seconds(2.8f))
+, mStageFadeDuration(sf::seconds(1.8f))
 , mActiveBoss(nullptr)
 {
     // Initialize Level Manager
@@ -122,6 +122,13 @@ Game::Game()
     mStageBannerText.setOutlineColor(sf::Color::Black);
     mStageBannerText.setOutlineThickness(2.f);
     mStageBannerText.setString("");
+
+    // Initial stage title intro (Stage 1)
+    mIsStageTransitioning = true;
+    mStageTransitionPhase = StageTransitionPhase::FadeIn;
+    mStageTransitionTimer = mStageFadeDuration + sf::seconds(0.6f);
+    mStageTransitionTargetLevel = mCurrentLevel;
+    mStageBannerText.setString("STAGE " + std::to_string(mCurrentLevel));
 }
 
 Game::~Game() = default;
@@ -158,11 +165,6 @@ void Game::handleInput() {
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::R)) {
             resetGame();
         }
-        return;
-    }
-
-    if (mIsStageTransitioning && mStageTransitionPhase != StageTransitionPhase::FreeMove) {
-        mPlayer->setVelocity(0.f, 0.f);
         return;
     }
 
@@ -661,9 +663,39 @@ void Game::render() {
     }
 
     if (mIsStageTransitioning) {
+        float bannerAlpha = 255.f;
+        float bannerYOffset = 0.f;
+        float bannerScale = 1.f;
+
+        if (mStageTransitionPhase == StageTransitionPhase::FreeMove) {
+            float denom = std::max(0.001f, mStageFreeMoveDuration.asSeconds());
+            float p = 1.f - std::clamp(mStageTransitionTimer.asSeconds() / denom, 0.f, 1.f);
+            bannerYOffset = -14.f * p;
+            bannerScale = 1.08f - 0.08f * p;
+            if (p < 0.25f) {
+                bannerAlpha = 255.f * (p / 0.25f);
+            } else if (p > 0.75f) {
+                bannerAlpha = 255.f * ((1.f - p) / 0.25f);
+            }
+        } else if (mStageTransitionPhase == StageTransitionPhase::FadeOut) {
+            float denom = std::max(0.001f, mStageFadeDuration.asSeconds());
+            float p = 1.f - std::clamp(mStageTransitionTimer.asSeconds() / denom, 0.f, 1.f);
+            bannerYOffset = -14.f - 10.f * p;
+            bannerScale = 1.02f - 0.06f * p;
+            bannerAlpha = 200.f * (1.f - p);
+        } else if (mStageTransitionPhase == StageTransitionPhase::FadeIn) {
+            float denom = std::max(0.001f, mStageFadeDuration.asSeconds());
+            float p = 1.f - std::clamp(mStageTransitionTimer.asSeconds() / denom, 0.f, 1.f);
+            bannerYOffset = 10.f - 14.f * p;
+            bannerScale = 1.12f - 0.12f * p;
+            bannerAlpha = 255.f * (1.f - p);
+        }
+
+        mStageBannerText.setFillColor(sf::Color(255, 255, 255, static_cast<sf::Uint8>(std::clamp(bannerAlpha, 0.f, 255.f))));
+        mStageBannerText.setScale(bannerScale, bannerScale);
         sf::FloatRect bounds = mStageBannerText.getLocalBounds();
         mStageBannerText.setOrigin(bounds.left + bounds.width / 2.f, bounds.top + bounds.height / 2.f);
-        mStageBannerText.setPosition(GameWidth / 2.f, GameHeight / 2.f);
+        mStageBannerText.setPosition(GameWidth / 2.f, GameHeight / 2.f + bannerYOffset);
         mWindow.draw(mStageBannerText);
 
         float alpha = 0.f;
@@ -1123,6 +1155,13 @@ void Game::resetGame() {
     mActiveBoss = nullptr;
     mLevelManager->reset(); // Reset Level Manager
     mLevelManager->loadLevel(mCurrentLevel); // Reload current start level
+
+    // Re-show Stage 1 title intro after restart
+    mIsStageTransitioning = true;
+    mStageTransitionPhase = StageTransitionPhase::FadeIn;
+    mStageTransitionTimer = mStageFadeDuration + sf::seconds(0.6f);
+    mStageTransitionTargetLevel = mCurrentLevel;
+    mStageBannerText.setString("STAGE " + std::to_string(mCurrentLevel));
 }
 
 void Game::beginStageTransition() {
@@ -1154,9 +1193,6 @@ void Game::advanceToNextStage() {
     mItems.clear();
     mSpells.clear();
     mActiveBoss = nullptr;
-
-    mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
-    mPlayer->setInvincible(sf::seconds(2.0f));
 
     mLevelManager->reset();
     mLevelManager->loadLevel(mCurrentLevel);
