@@ -25,6 +25,14 @@ struct DropData {
     int scoreBonus;
 };
 
+struct BossTransitionConfig {
+    sf::Time exitPause = sf::seconds(0.55f);
+    sf::Time introPause = sf::seconds(0.9f);
+    sf::Vector2f repositionTarget = sf::Vector2f(300.f, 100.f);
+    float repositionSpeed = 300.f;
+    float arrivalThreshold = 5.f;
+};
+
 class Boss : public Enemy {
 public:
     Boss(float x, float y);
@@ -56,6 +64,10 @@ public:
     // Add a full phase (Non-Spell + Spell Card)
     void addPhase(int nonSpellHp, int nonSpellPattern, float nonSpellDuration,
                   int spellHp, int spellPattern, float spellDuration, std::string spellName);
+    void addAttack(BossAttackType type, int hp, int patternId, float duration, const std::string& name = "");
+
+    void setTransitionConfig(const BossTransitionConfig& config);
+    BossTransitionConfig getTransitionConfig() const;
 
     bool isSpellCardActive() const;
     std::string getCurrentSpellName() const;
@@ -63,11 +75,26 @@ public:
     float getHealthBarSplitPoint() const; // Returns 0.0-1.0 where the split is
     float getRemainingTime() const;
     int getRemainingLives() const;
+    bool isTransitioning() const;
+    float getTransitionProgress() const;
     
     // Check if a phase was just completed (for item drops)
     bool checkPhaseCompletion();
 
 protected:
+    const BossAttack* getCurrentAttack() const;
+    BossAttack* getCurrentAttackMutable();
+
+    virtual void onTransitionBegin(int clearedAttackIndex, int nextAttackIndex) {}
+    virtual void onTransitionEnd(int startedAttackIndex) {}
+
+    enum class TransitionPhase {
+        None,
+        ExitPause,
+        Reposition,
+        IntroPause
+    };
+
     std::vector<BossAttack> mAttacks;
     int mCurrentAttackIndex;
     sf::Time mTimer;
@@ -78,5 +105,10 @@ protected:
     bool mMovingToTarget;
     bool mIsTransitioning; // New flag for phase transition
     sf::Time mTransitionTimer; // Timer for transition duration
+    BossTransitionConfig mTransitionConfig;
+    TransitionPhase mTransitionPhase;
+    bool mTransitionPreparedNextAttack;
+
+    void beginTransitionToNextAttack();
     void moveTo(float x, float y);
 };

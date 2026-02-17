@@ -64,7 +64,8 @@ sudo apt-get install libsfml-dev
 - **弹幕**: 简单的弹幕和碰撞检测
 - **得分系统**: 基础得分统计
 - **关卡设计 (Stage)**: 简单的关卡流程和敌人生成 
-- **Boss 战**: 基础的 Boss 逻辑和符卡切换
+- **Boss 战**: 关底 Boss 阶段战（转场、非符/符卡切换）
+- **双关卡流程**: Stage 1 -> Stage 2 自动衔接，关卡清除后短过场进入下一关
 - **道具**: 敌人掉落道具（如P点、蓝点、符卡和残机）
 - **擦弹系统**: 近距离掠过敌弹可获得擦弹计数与连擦分数奖励
 - **敌机生命周期**: 普通敌人默认在攻击一段时间后停火并撤离，支持“全避不攻击”推进关卡
@@ -84,6 +85,8 @@ sudo apt-get install libsfml-dev
 完整参考见：`docs/LEVEL_SCRIPT_REFERENCE.md`
 
 扩展教程见：`docs/EXTENSION_GUIDE.md`（新增敌人类型/弹型/轨迹/脚本命令的修改入口与步骤）
+
+Boss 扩展指南见：`docs/BOSS_EXTENSION_GUIDE.md`（阶段、转场、符卡模式与可扩展接口）
 
 ### 快速时间语法
 

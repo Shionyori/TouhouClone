@@ -56,6 +56,7 @@ public:
     void loadLevel(int levelNumber);
     void update(sf::Time deltaTime);
     void reset();
+    bool isTimelineFinished() const;
 
 private:
     Game& mGame;

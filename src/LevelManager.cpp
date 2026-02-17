@@ -98,6 +98,10 @@ void LevelManager::reset() {
     }
 }
 
+bool LevelManager::isTimelineFinished() const {
+    return mCurrentEventIndex >= static_cast<int>(mEvents.size()) && mEmitters.empty();
+}
+
 void LevelManager::loadLevelFromFile(const std::string& filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {

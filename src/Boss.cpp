@@ -1,7 +1,47 @@
 #include "Boss.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <map>
+
+namespace {
+void fireAimedFan(std::vector<Bullet>& bullets, const sf::Vector2f& origin, const sf::Vector2f& target,
+                  int count, float spreadRadians, float speed, Bullet::Style style, int damage = 1,
+                  sf::Time lifetime = sf::Time::Zero) {
+    if (count <= 0 || speed <= 0.f) return;
+
+    sf::Vector2f dir = target - origin;
+    float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+    if (len <= 0.0001f) {
+        dir = sf::Vector2f(0.f, 1.f);
+    } else {
+        dir /= len;
+    }
+
+    float baseAngle = std::atan2(dir.y, dir.x);
+    float start = -spreadRadians * 0.5f;
+    float step = (count == 1) ? 0.f : spreadRadians / static_cast<float>(count - 1);
+
+    for (int i = 0; i < count; ++i) {
+        float angle = baseAngle + start + static_cast<float>(i) * step;
+        sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
+        bullets.emplace_back(origin, velocity, true, damage, Bullet::Type::Straight, style, lifetime);
+    }
+}
+
+void fireRing(std::vector<Bullet>& bullets, const sf::Vector2f& origin, int count, float speed,
+              float baseAngleRadians, Bullet::Style style, int damage = 1,
+              sf::Time lifetime = sf::Time::Zero) {
+    if (count <= 0 || speed < 0.f) return;
+
+    float step = (2.f * 3.14159265f) / static_cast<float>(count);
+    for (int i = 0; i < count; ++i) {
+        float angle = baseAngleRadians + step * static_cast<float>(i);
+        sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
+        bullets.emplace_back(origin, velocity, true, damage, Bullet::Type::Straight, style, lifetime);
+    }
+}
+}
 
 Boss::Boss(float x, float y)
 : Enemy(Enemy::Elite, x, y)
@@ -10,6 +50,10 @@ Boss::Boss(float x, float y)
 , mMovingToTarget(false)
 , mPhaseFinished(false)
 , mIsTransitioning(false)
+, mTransitionTimer(sf::Time::Zero)
+, mTransitionConfig()
+, mTransitionPhase(TransitionPhase::None)
+, mTransitionPreparedNextAttack(false)
 {
     disableAutoRetreat();
 
@@ -23,34 +67,45 @@ Boss::Boss(float x, float y)
     mHitbox.setOrigin(30.f, 30.f);
     
     // Initial movement
-    moveTo(x, 100.f);
+    moveTo(mTransitionConfig.repositionTarget.x, mTransitionConfig.repositionTarget.y);
 }
 
 void Boss::addPhase(int nonSpellHp, int nonSpellPattern, float nonSpellDuration,
                     int spellHp, int spellPattern, float spellDuration, std::string spellName) {
-    
-    BossAttack nonSpell;
-    nonSpell.type = BossAttackType::NonSpell;
-    nonSpell.maxHp = nonSpellHp;
-    nonSpell.currentHp = nonSpellHp;
-    nonSpell.duration = nonSpellDuration;
-    nonSpell.patternId = nonSpellPattern;
-    nonSpell.name = "";
-    mAttacks.push_back(nonSpell);
-
-    BossAttack spell;
-    spell.type = BossAttackType::SpellCard;
-    spell.maxHp = spellHp;
-    spell.currentHp = spellHp;
-    spell.duration = spellDuration;
-    spell.patternId = spellPattern;
-    spell.name = spellName;
-    mAttacks.push_back(spell);
+    addAttack(BossAttackType::NonSpell, nonSpellHp, nonSpellPattern, nonSpellDuration);
+    addAttack(BossAttackType::SpellCard, spellHp, spellPattern, spellDuration, spellName);
 
     // Initialize HP if first
     if (mAttacks.size() == 2) {
         mHitpoints = nonSpellHp;
     }
+}
+
+void Boss::addAttack(BossAttackType type, int hp, int patternId, float duration, const std::string& name) {
+    BossAttack attack;
+    attack.type = type;
+    attack.maxHp = std::max(1, hp);
+    attack.currentHp = attack.maxHp;
+    attack.duration = std::max(0.5f, duration);
+    attack.patternId = patternId;
+    attack.name = (type == BossAttackType::SpellCard) ? name : "";
+    mAttacks.push_back(attack);
+
+    if (mAttacks.size() == 1) {
+        mHitpoints = attack.maxHp;
+    }
+}
+
+void Boss::setTransitionConfig(const BossTransitionConfig& config) {
+    mTransitionConfig = config;
+    mTransitionConfig.repositionSpeed = std::max(40.f, mTransitionConfig.repositionSpeed);
+    mTransitionConfig.arrivalThreshold = std::max(1.f, mTransitionConfig.arrivalThreshold);
+    if (mTransitionConfig.exitPause < sf::Time::Zero) mTransitionConfig.exitPause = sf::Time::Zero;
+    if (mTransitionConfig.introPause < sf::Time::Zero) mTransitionConfig.introPause = sf::Time::Zero;
+}
+
+BossTransitionConfig Boss::getTransitionConfig() const {
+    return mTransitionConfig;
 }
 
 void Boss::update(sf::Time deltaTime) {
@@ -71,19 +126,40 @@ void Boss::update(sf::Time deltaTime) {
 
     // 5. Handle transition state
     if (mIsTransitioning) {
-        if (!mMovingToTarget) {
-            // Transition complete: Boss has reached the target position
-            mIsTransitioning = false;
-            mCurrentAttackIndex++;
-            
-            if (mCurrentAttackIndex < mAttacks.size()) {
-                // Start next phase
-                mHitpoints = mAttacks[mCurrentAttackIndex].maxHp;
+        mTransitionTimer += deltaTime;
+
+        if (mTransitionPhase == TransitionPhase::ExitPause) {
+            setVelocity(0.f, 0.f);
+            if (mTransitionTimer >= mTransitionConfig.exitPause) {
+                mTransitionPhase = TransitionPhase::Reposition;
+                mTransitionTimer = sf::Time::Zero;
+                moveTo(mTransitionConfig.repositionTarget.x, mTransitionConfig.repositionTarget.y);
+            }
+        } else if (mTransitionPhase == TransitionPhase::Reposition) {
+            if (!mMovingToTarget && !mTransitionPreparedNextAttack) {
+                mCurrentAttackIndex++;
+                mTransitionPreparedNextAttack = true;
+
+                if (mCurrentAttackIndex < mAttacks.size()) {
+                    mAttacks[mCurrentAttackIndex].currentHp = mAttacks[mCurrentAttackIndex].maxHp;
+                    mHitpoints = mAttacks[mCurrentAttackIndex].maxHp;
+                    mTransitionPhase = TransitionPhase::IntroPause;
+                    mTransitionTimer = sf::Time::Zero;
+                    onPhaseBegin();
+                } else {
+                    mHitpoints = 0;
+                    mIsTransitioning = false;
+                    mTransitionPhase = TransitionPhase::None;
+                }
+            }
+        } else if (mTransitionPhase == TransitionPhase::IntroPause) {
+            setVelocity(0.f, 0.f);
+            if (mTransitionTimer >= mTransitionConfig.introPause) {
+                mIsTransitioning = false;
+                mTransitionPhase = TransitionPhase::None;
+                mTransitionTimer = sf::Time::Zero;
                 mTimer = sf::Time::Zero;
-                onPhaseBegin(); // Notify subclass
-            } else {
-                // Boss defeated
-                mHitpoints = 0;
+                onTransitionEnd(mCurrentAttackIndex);
             }
         }
         return; // Skip attack logic during transition
@@ -106,13 +182,13 @@ void Boss::updateMovement(sf::Time deltaTime) {
         sf::Vector2f dir = mTargetPos - pos;
         float dist = std::sqrt(dir.x*dir.x + dir.y*dir.y);
         
-        if (dist < 5.f) {
+        if (dist < mTransitionConfig.arrivalThreshold) {
             setPosition(mTargetPos);
             setVelocity(0.f, 0.f);
             mMovingToTarget = false;
         } else {
             dir /= dist;
-            setVelocity(dir * 300.f);
+            setVelocity(dir * mTransitionConfig.repositionSpeed);
         }
     }
 }
@@ -123,6 +199,7 @@ DropData Boss::getPhaseDrops() const {
 }
 
 void Boss::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+    if (mIsTransitioning) return;
     if (mAttacks.empty() || mCurrentAttackIndex >= mAttacks.size()) return;
     
     int patternId = mAttacks[mCurrentAttackIndex].patternId;
@@ -147,15 +224,160 @@ private:
         Spell2 = 4
     };
 
-    struct PatternState {
-        int step = 0;
-        int counter = 0;
+    struct PatternRuntime {
+        bool initialized = false;
+        sf::Vector2f anchor = sf::Vector2f(300.f, 100.f);
+        int volleyCount = 0;
+        int moveState = 0;
+        int pointIndex = 0;
     };
-    std::map<int, PatternState> mPatternStates;
+    std::map<int, PatternRuntime> mRuntime;
+    int mLastPatternId = -1;
+
+    PatternRuntime& runtimeFor(int patternId) {
+        return mRuntime[patternId];
+    }
+
+    void resetForPatternSwitch(int patternId) {
+        if (mLastPatternId == patternId) return;
+        mLastPatternId = patternId;
+        mFireTimer = sf::seconds(0.85f);
+    }
+
+    void fireNonSpell1(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        (void)rt;
+        mFireTimer -= deltaTime;
+        if (mFireTimer > sf::Time::Zero) return;
+
+        fireAimedFan(bullets, getPosition(), playerPos, 5, 0.62f, 250.f, Bullet::Style::EnemyNeedle);
+        mFireTimer = sf::seconds(0.75f);
+    }
+
+    void fireSpell1(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        (void)rt;
+        mFireTimer -= deltaTime;
+        if (mFireTimer > sf::Time::Zero) return;
+
+        fireAimedFan(bullets, getPosition(), playerPos, 7, 0.68f, 300.f, Bullet::Style::EnemyDiamond);
+        mFireTimer = sf::seconds(0.48f);
+    }
+
+    void fireNonSpell2(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        mFireTimer -= deltaTime;
+
+        if (rt.moveState == 1 || rt.moveState == 3) {
+            if (mMovingToTarget) return;
+            if (mFireTimer > sf::Time::Zero) return;
+
+            fireAimedFan(bullets, getPosition(), playerPos, 5, 0.62f, 255.f, Bullet::Style::EnemyNeedle);
+            mFireTimer = sf::seconds(0.72f);
+
+            rt.volleyCount++;
+            if (rt.volleyCount >= 3) {
+                rt.volleyCount = 0;
+                if (rt.moveState == 1) rt.moveState = 2;
+                else rt.moveState = 0;
+            }
+        }
+    }
+
+    void fireSpell2(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        static const sf::Vector2f points[3] = {
+            sf::Vector2f(180.f, 120.f),
+            sf::Vector2f(420.f, 120.f),
+            sf::Vector2f(300.f, 190.f)
+        };
+
+        if (!rt.initialized) {
+            float nearestDist = 1e30f;
+            int nearest = 0;
+            sf::Vector2f pos = getPosition();
+            for (int i = 0; i < 3; ++i) {
+                sf::Vector2f d = points[i] - pos;
+                float ds = d.x * d.x + d.y * d.y;
+                if (ds < nearestDist) {
+                    nearestDist = ds;
+                    nearest = i;
+                }
+            }
+            rt.pointIndex = nearest;
+            rt.initialized = true;
+            moveTo(points[rt.pointIndex].x, points[rt.pointIndex].y);
+            mFireTimer = sf::seconds(0.5f);
+            return;
+        }
+
+        if (mMovingToTarget) return;
+
+        mFireTimer -= deltaTime;
+        if (mFireTimer > sf::Time::Zero) return;
+
+        sf::Vector2f pos = getPosition();
+        fireRing(bullets, pos, 12, 0.f, 0.f, Bullet::Style::EnemyDiamond, 1, sf::seconds(6.0f));
+        fireAimedFan(bullets, pos, playerPos, 7, 0.74f, 265.f, Bullet::Style::EnemyNeedle);
+
+        rt.pointIndex = (rt.pointIndex + 1) % 3;
+        moveTo(points[rt.pointIndex].x, points[rt.pointIndex].y);
+        mFireTimer = sf::seconds(0.92f);
+    }
+
+    void moveNonSpell1(PatternRuntime& rt, float time) {
+        if (!rt.initialized) {
+            rt.anchor = getPosition();
+            rt.anchor.x = std::clamp(rt.anchor.x, 110.f, 490.f);
+            rt.anchor.y = std::clamp(rt.anchor.y, 90.f, 140.f);
+            rt.initialized = true;
+        }
+
+        float maxLeft = rt.anchor.x - 60.f;
+        float maxRight = 540.f - rt.anchor.x;
+        float amplitude = std::clamp(std::min(maxLeft, maxRight), 30.f, 70.f);
+        float x = rt.anchor.x + std::sin(time * 1.5f) * amplitude;
+        setPosition(x, rt.anchor.y);
+        setVelocity(0.f, 0.f);
+    }
+
+    void moveSpell1(PatternRuntime& rt, float time) {
+        if (!rt.initialized) {
+            rt.anchor = getPosition();
+            rt.anchor.x = std::clamp(rt.anchor.x, 170.f, 430.f);
+            rt.anchor.y = std::clamp(rt.anchor.y, 90.f, 140.f);
+            rt.initialized = true;
+        }
+
+        float angle = -1.5708f + time * 1.35f;
+        float x = rt.anchor.x + std::cos(angle) * 96.f;
+        float y = rt.anchor.y + 52.f + std::sin(angle) * 52.f;
+        setPosition(x, y);
+        setVelocity(0.f, 0.f);
+    }
+
+    void moveNonSpell2(PatternRuntime& rt) {
+        if (!rt.initialized) {
+            rt.moveState = 0;
+            rt.volleyCount = 0;
+            rt.initialized = true;
+        }
+
+        if (rt.moveState == 0) {
+            moveTo(150.f, 100.f);
+            rt.moveState = 1;
+        } else if (rt.moveState == 2) {
+            moveTo(450.f, 100.f);
+            rt.moveState = 3;
+        }
+    }
 
 public:
     Boss1(float x, float y) : Boss(x, y) {
         setAppearance(sf::Vector2f(80.f, 80.f), sf::Color::Red);
+
+        BossTransitionConfig transition = getTransitionConfig();
+        transition.exitPause = sf::seconds(0.65f);
+        transition.introPause = sf::seconds(1.0f);
+        transition.repositionTarget = sf::Vector2f(300.f, 105.f);
+        transition.repositionSpeed = 280.f;
+        setTransitionConfig(transition);
         
         // Phase 1: Warmup -> Silent Selene
         addPhase(500, NonSpell1, 60.f, 500, Spell1, 45.f, "Forbidden Magic: Starfall");
@@ -165,204 +387,59 @@ public:
     }
 
     void onPhaseBegin() override {
-        mPatternStates.clear();
-        // Delay before the first attack of the new phase starts.
-        // This creates a "break" or "charge up" period between Non-Spell and Spell Card.
-        mFireTimer = sf::seconds(2.0f); 
+        mRuntime.clear();
+        mLastPatternId = -1;
+        mFireTimer = sf::seconds(1.0f);
     }
 
     void executePattern(int patternId, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) override {
-        mFireTimer -= deltaTime;
-        
-        // Get state for current pattern
-        auto& state = mPatternStates[patternId];
+        resetForPatternSwitch(patternId);
+        PatternRuntime& rt = runtimeFor(patternId);
 
-        if (patternId == NonSpell1) {
-            if (mFireTimer <= sf::Time::Zero) {
-                // Pattern 1: Simple Aimed Spread (Non-Spell-1)
-                sf::Vector2f pos = getPosition();
-                sf::Vector2f dir = playerPos - pos;
-                float len = std::sqrt(dir.x*dir.x + dir.y*dir.y);
-                if (len != 0) dir /= len;
-                
-                float speed = 250.f;
-                
-                // 5-way spread
-                for (int i = -2; i <= 2; ++i) {
-                    float angle = i * 0.15f; // radians
-                    float c = std::cos(angle);
-                    float s = std::sin(angle);
-                    sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                    bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
-                }
-                
-                mFireTimer = sf::seconds(0.8f);
-            }
-        } 
-        else if (patternId == Spell1) {
-            if (mFireTimer <= sf::Time::Zero) {
-                // Pattern 2: Spiral (Spell Card-1)
-                sf::Vector2f pos = getPosition();
-                sf::Vector2f dir = playerPos - pos;
-                float len = std::sqrt(dir.x*dir.x + dir.y*dir.y);
-                if (len != 0) dir /= len;
-                float speed = 300.f;
-                // 7-way dense spread
-                for (int i = -3; i <= 3; ++i) {
-                    float angle = i * 0.1f; // radians
-                    float c = std::cos(angle);
-                    float s = std::sin(angle);
-                    sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                    bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond));
-                }
-                
-                mFireTimer = sf::seconds(0.5f);
-            }
-        }
-        else if (patternId == NonSpell2) {
-            // Pattern 3: Move-Stop-Fire Logic (non-Spell-2)
-            // State 1 & 3 are "Ready to Fire" states set by updateMovement
-            
-            if (state.step == 1 || state.step == 3) {
-                // Wait until movement finishes
-                if (mMovingToTarget) return;
-
-                if (mFireTimer <= sf::Time::Zero) {
-                    sf::Vector2f pos = getPosition();
-                    sf::Vector2f dir = playerPos - pos;
-                    float len = std::sqrt(dir.x*dir.x + dir.y*dir.y);
-                    if (len != 0) dir /= len;
-                    
-                    float speed = 250.f;
-                    
-                    // 5-way spread
-                    for (int i = -2; i <= 2; ++i) {
-                        float angle = i * 0.15f; // radians
-                        float c = std::cos(angle);
-                        float s = std::sin(angle);
-                        sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                        bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
-                    }
-
-                    mFireTimer = sf::seconds(0.8f);
-
-                    // Count shots and switch state
-                    state.counter++;
-                    if (state.counter >= 3) {
-                        state.counter = 0;
-                        // Switch state to move again
-                        if (state.step == 1) state.step = 2; // Go Right
-                        else if (state.step == 3) state.step = 0; // Go Left
-                    }
-                }
-            }
-        }
-        else if (patternId == Spell2) {
-            if (state.step == 0) {
-                moveTo(180.f, 120.f);
-                state.step = 1;
-                state.counter = 0;
-                mFireTimer = sf::seconds(0.35f);
-            }
-
-            if (mMovingToTarget) return;
-
-            if (mFireTimer <= sf::Time::Zero) {
-                // Leave a stationary ring at current position
-                sf::Vector2f pos = getPosition();
-                const int ringCount = 12;
-                for (int i = 0; i < ringCount; ++i) {
-                    float angle = (6.2831853f / ringCount) * static_cast<float>(i);
-                    sf::Vector2f staticVel(std::cos(angle) * 0.f, std::sin(angle) * 0.f);
-                    bullets.push_back(Bullet(pos, staticVel, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyDiamond, sf::seconds(6.0f)));
-                }
-
-                // Add a focused aimed fan to pressure player
-                sf::Vector2f dir = playerPos - pos;
-                float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-                if (len > 0.f) dir /= len;
-                float speed = 260.f;
-                for (int i = -3; i <= 3; ++i) {
-                    float offset = i * 0.12f;
-                    float c = std::cos(offset);
-                    float s = std::sin(offset);
-                    sf::Vector2f spreadDir(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-                    bullets.push_back(Bullet(pos, spreadDir * speed, true, 1, Bullet::Type::Straight, Bullet::Style::EnemyNeedle));
-                }
-
-                // Move to next point and repeat
-                static const sf::Vector2f points[3] = {
-                    sf::Vector2f(180.f, 120.f),
-                    sf::Vector2f(420.f, 120.f),
-                    sf::Vector2f(300.f, 190.f)
-                };
-                state.counter = (state.counter + 1) % 3;
-                moveTo(points[state.counter].x, points[state.counter].y);
-                mFireTimer = sf::seconds(0.95f);
-            }
+        switch (patternId) {
+            case NonSpell1:
+                fireNonSpell1(rt, deltaTime, bullets, playerPos);
+                break;
+            case Spell1:
+                fireSpell1(rt, deltaTime, bullets, playerPos);
+                break;
+            case NonSpell2:
+                fireNonSpell2(rt, deltaTime, bullets, playerPos);
+                break;
+            case Spell2:
+                fireSpell2(rt, deltaTime, bullets, playerPos);
+                break;
+            default:
+                break;
         }
     }
     
     void updateMovement(sf::Time deltaTime) override {
-        // 1. Handle generic "Move To" logic (e.g. phase reset)
         Boss::updateMovement(deltaTime);
         if (mMovingToTarget || mIsTransitioning) return;
-
-        // 2. Phase-specific movement patterns
         if (mAttacks.empty() || mCurrentAttackIndex >= mAttacks.size()) return;
 
         int patternId = mAttacks[mCurrentAttackIndex].patternId;
         float time = mTimer.asSeconds();
-        
-        // Get state for current pattern
-        auto& state = mPatternStates[patternId];
-        
-        // Base position to oscillate around
-        float centerX = 300.f;
-        float centerY = 100.f;
+        PatternRuntime& rt = runtimeFor(patternId);
 
-        if (patternId == NonSpell1) {
-            // Non-Spell 1: Slow horizontal swaying
-            float x = centerX + std::sin(time * 1.5f) * 50.f;
-            setPosition(x, centerY);
-            setVelocity(0.f, 0.f);
+        switch (patternId) {
+            case NonSpell1:
+                moveNonSpell1(rt, time);
+                break;
+            case Spell1:
+                moveSpell1(rt, time);
+                break;
+            case NonSpell2:
+                moveNonSpell2(rt);
+                break;
+            case Spell2:
+                setVelocity(0.f, 0.f);
+                break;
+            default:
+                setVelocity(0.f, 0.f);
+                break;
         }
-        else if (patternId == Spell1) {
-            // Spell 1: Circular motion
-            // Start from -90 degrees (top) to match transition position (300, 100)
-            // Center of ellipse is (300, 150)
-            float angle = -1.5708f + time * 1.5f; // -PI/2 start
-            float x = centerX + std::cos(angle) * 100.f;
-            float y = centerY + 50.f + std::sin(angle) * 50.f;
-            setPosition(x, y);
-            setVelocity(0.f, 0.f);
-        }
-        else if (patternId == NonSpell2) {
-            // Non-Spell 2: State Machine Movement
-            // State 0: Move Left
-            // State 1: At Left (Attacking)
-            // State 2: Move Right
-            // State 3: At Right (Attacking)
-            
-            if (state.step == 0) {
-                moveTo(150.f, 100.f); // Move Left
-                state.step = 1; // Will be effectively "At Left" when moveTo finishes
-            }
-            else if (state.step == 2) {
-                moveTo(450.f, 100.f); // Move Right
-                state.step = 3; // Will be effectively "At Right" when moveTo finishes
-            }
-            
-            // If state.step is 1 or 3, we are waiting for executePattern to finish firing
-            // and change the state back to 2 or 0.
-        }
-        else if (patternId == Spell2) {
-            // Spell 2: Movement is controlled in executePattern via moveTo.
-            // Keep current velocity unless generic moveTo is active.
-        }
-        
-        // Ensure velocity is zero so Entity::update doesn't drift us
-        setVelocity(0.f, 0.f);
     }
 
     DropData getPhaseDrops() const override {
@@ -375,13 +452,241 @@ public:
 };
 
 class Boss2 : public Boss {
+private:
+    enum Pattern {
+        NonSpellA = 11,
+        SpellA = 12,
+        NonSpellB = 13,
+        SpellB = 14
+    };
+
+    struct PatternRuntime {
+        bool initialized = false;
+        sf::Vector2f anchor = sf::Vector2f(300.f, 105.f);
+        int moveState = 0;
+        int volley = 0;
+        float spinDeg = 0.f;
+    };
+
+    std::map<int, PatternRuntime> mRuntime;
+    int mLastPatternId = -1;
+
+    PatternRuntime& runtimeFor(int patternId) {
+        return mRuntime[patternId];
+    }
+
+    void resetForPatternSwitch(int patternId, sf::Time warmup) {
+        if (mLastPatternId == patternId) return;
+        mLastPatternId = patternId;
+        mFireTimer = warmup;
+    }
+
+    void fireNonSpellA(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        mFireTimer -= deltaTime;
+        if (mFireTimer > sf::Time::Zero) return;
+
+        sf::Vector2f pos = getPosition();
+        fireAimedFan(bullets, pos, playerPos, 7, 0.78f, 275.f, Bullet::Style::EnemyNeedle);
+        if (rt.volley % 2 == 0) {
+            fireRing(bullets, pos, 10, 185.f, rt.spinDeg * 3.14159265f / 180.f, Bullet::Style::EnemyOrb);
+        }
+
+        rt.volley++;
+        rt.spinDeg += 10.f;
+        mFireTimer = sf::seconds(0.62f);
+    }
+
+    void fireSpellA(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        mFireTimer -= deltaTime;
+        if (mFireTimer > sf::Time::Zero) return;
+
+        sf::Vector2f pos = getPosition();
+        float baseRad = rt.spinDeg * 3.14159265f / 180.f;
+        fireRing(bullets, pos, 16, 175.f, baseRad, Bullet::Style::EnemyDiamond);
+        fireRing(bullets, pos, 16, 220.f, -baseRad * 1.15f, Bullet::Style::EnemyRing);
+        fireAimedFan(bullets, pos, playerPos, 5, 0.40f, 285.f, Bullet::Style::EnemyNeedle);
+
+        rt.spinDeg += 14.f;
+        mFireTimer = sf::seconds(0.46f);
+    }
+
+    void fireNonSpellB(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        mFireTimer -= deltaTime;
+        if (rt.moveState == 1 || rt.moveState == 3 || rt.moveState == 5) {
+            if (mMovingToTarget) return;
+            if (mFireTimer > sf::Time::Zero) return;
+
+            sf::Vector2f pos = getPosition();
+            fireAimedFan(bullets, pos, playerPos, 9, 0.86f, 270.f, Bullet::Style::EnemyDiamond);
+            fireRing(bullets, pos, 8, 140.f, 0.f, Bullet::Style::EnemyOrb);
+
+            rt.volley++;
+            mFireTimer = sf::seconds(0.68f);
+
+            if (rt.volley >= 2) {
+                rt.volley = 0;
+                if (rt.moveState == 1) rt.moveState = 2;
+                else if (rt.moveState == 3) rt.moveState = 4;
+                else rt.moveState = 0;
+            }
+        }
+    }
+
+    void fireSpellB(PatternRuntime& rt, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+        mFireTimer -= deltaTime;
+        if (mFireTimer > sf::Time::Zero) return;
+
+        sf::Vector2f pos = getPosition();
+        float baseRad = rt.spinDeg * 3.14159265f / 180.f;
+        fireRing(bullets, pos, 18, 165.f, baseRad, Bullet::Style::EnemyRing);
+        fireRing(bullets, pos, 12, 235.f, -baseRad * 1.35f, Bullet::Style::EnemyDiamond);
+        fireAimedFan(bullets, pos, playerPos, 3, 0.16f, 320.f, Bullet::Style::EnemyNeedle, 2);
+
+        rt.spinDeg += 18.f;
+        mFireTimer = sf::seconds(0.36f);
+    }
+
+    void moveNonSpellA(PatternRuntime& rt, float time) {
+        if (!rt.initialized) {
+            rt.anchor = getPosition();
+            rt.anchor.x = std::clamp(rt.anchor.x, 190.f, 410.f);
+            rt.anchor.y = std::clamp(rt.anchor.y, 95.f, 135.f);
+            rt.initialized = true;
+        }
+
+        float x = rt.anchor.x + std::sin(time * 1.20f) * 105.f;
+        float y = rt.anchor.y + std::sin(time * 0.75f) * 22.f;
+        setPosition(x, y);
+        setVelocity(0.f, 0.f);
+    }
+
+    void moveSpellA(PatternRuntime& rt, float time) {
+        if (!rt.initialized) {
+            rt.anchor = getPosition();
+            rt.anchor.x = std::clamp(rt.anchor.x, 240.f, 360.f);
+            rt.anchor.y = std::clamp(rt.anchor.y, 95.f, 130.f);
+            rt.initialized = true;
+        }
+
+        float x = rt.anchor.x + std::cos(time * 1.4f) * 120.f;
+        float y = rt.anchor.y + 45.f + std::sin(time * 2.1f) * 36.f;
+        setPosition(x, y);
+        setVelocity(0.f, 0.f);
+    }
+
+    void moveNonSpellB(PatternRuntime& rt) {
+        if (!rt.initialized) {
+            rt.initialized = true;
+            rt.moveState = 0;
+            rt.volley = 0;
+        }
+
+        if (rt.moveState == 0) {
+            moveTo(140.f, 105.f);
+            rt.moveState = 1;
+        } else if (rt.moveState == 2) {
+            moveTo(460.f, 105.f);
+            rt.moveState = 3;
+        } else if (rt.moveState == 4) {
+            moveTo(300.f, 135.f);
+            rt.moveState = 5;
+        }
+    }
+
+    void moveSpellB(PatternRuntime& rt, float time) {
+        if (!rt.initialized) {
+            rt.anchor = getPosition();
+            rt.anchor.x = 300.f;
+            rt.anchor.y = std::clamp(rt.anchor.y, 105.f, 140.f);
+            rt.initialized = true;
+        }
+
+        float x = 300.f + std::sin(time * 0.95f) * 145.f;
+        float y = rt.anchor.y + std::sin(time * 1.7f) * 20.f;
+        setPosition(x, y);
+        setVelocity(0.f, 0.f);
+    }
+
 public:
     Boss2(float x, float y) : Boss(x, y) {
-        setAppearance(sf::Vector2f(80.f, 100.f), sf::Color::Blue);
-        // Add phases for Boss 2 here...
+        setAppearance(sf::Vector2f(90.f, 90.f), sf::Color(80, 120, 255));
+
+        BossTransitionConfig transition = getTransitionConfig();
+        transition.exitPause = sf::seconds(0.75f);
+        transition.introPause = sf::seconds(1.15f);
+        transition.repositionTarget = sf::Vector2f(300.f, 100.f);
+        transition.repositionSpeed = 260.f;
+        setTransitionConfig(transition);
+
+        addPhase(900, NonSpellA, 65.f, 1300, SpellA, 60.f, "Illusion Sign: Lunar Prism");
+        addPhase(1100, NonSpellB, 70.f, 1700, SpellB, 78.f, "Boundary Sign: Night Bird Domain");
     }
-    
-    // Override executePattern for Boss 2...
+
+    void onPhaseBegin() override {
+        mRuntime.clear();
+        mLastPatternId = -1;
+        mFireTimer = sf::seconds(1.1f);
+    }
+
+    void executePattern(int patternId, sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) override {
+        PatternRuntime& rt = runtimeFor(patternId);
+
+        switch (patternId) {
+            case NonSpellA:
+                resetForPatternSwitch(patternId, sf::seconds(0.9f));
+                fireNonSpellA(rt, deltaTime, bullets, playerPos);
+                break;
+            case SpellA:
+                resetForPatternSwitch(patternId, sf::seconds(0.7f));
+                fireSpellA(rt, deltaTime, bullets, playerPos);
+                break;
+            case NonSpellB:
+                resetForPatternSwitch(patternId, sf::seconds(0.8f));
+                fireNonSpellB(rt, deltaTime, bullets, playerPos);
+                break;
+            case SpellB:
+                resetForPatternSwitch(patternId, sf::seconds(0.55f));
+                fireSpellB(rt, deltaTime, bullets, playerPos);
+                break;
+            default:
+                break;
+        }
+    }
+
+    void updateMovement(sf::Time deltaTime) override {
+        Boss::updateMovement(deltaTime);
+        if (mMovingToTarget || mIsTransitioning) return;
+        if (mAttacks.empty() || mCurrentAttackIndex >= mAttacks.size()) return;
+
+        int patternId = mAttacks[mCurrentAttackIndex].patternId;
+        PatternRuntime& rt = runtimeFor(patternId);
+        float t = mTimer.asSeconds();
+
+        switch (patternId) {
+            case NonSpellA:
+                moveNonSpellA(rt, t);
+                break;
+            case SpellA:
+                moveSpellA(rt, t);
+                break;
+            case NonSpellB:
+                moveNonSpellB(rt);
+                break;
+            case SpellB:
+                moveSpellB(rt, t);
+                break;
+            default:
+                setVelocity(0.f, 0.f);
+                break;
+        }
+    }
+
+    DropData getPhaseDrops() const override {
+        if (isSpellCardActive()) {
+            return {14, 16, 3500};
+        }
+        return {5, 6, 1200};
+    }
 };
 
 void Boss::setAppearance(const sf::Vector2f& size, const sf::Color& color) {
@@ -436,18 +741,25 @@ void Boss::takeDamage(int damage) {
     mAttacks[mCurrentAttackIndex].currentHp -= damage;
     
     if (mAttacks[mCurrentAttackIndex].currentHp <= 0) {
-        // Start transition to next phase
-        mIsTransitioning = true;
-        mPhaseFinished = true; // Mark phase as finished for drops
-        
+        beginTransitionToNextAttack();
+
         // Keep mHitpoints > 0 so Game doesn't destroy us immediately
         mHitpoints = 1; 
-        
-        // Move to center-top for next phase
-        moveTo(300.f, 100.f); 
     } else {
         mHitpoints = mAttacks[mCurrentAttackIndex].currentHp;
     }
+}
+
+void Boss::beginTransitionToNextAttack() {
+    onTransitionBegin(mCurrentAttackIndex, mCurrentAttackIndex + 1);
+
+    mIsTransitioning = true;
+    mPhaseFinished = true;
+    mTransitionTimer = sf::Time::Zero;
+    mTransitionPhase = TransitionPhase::ExitPause;
+    mTransitionPreparedNextAttack = false;
+    mMovingToTarget = false;
+    setVelocity(0.f, 0.f);
 }
 
 void Boss::moveTo(float x, float y) {
@@ -483,10 +795,12 @@ float Boss::getHealthPercentage() const {
     if (currentAttack.type == BossAttackType::NonSpell) {
         // In NonSpell: Bar includes full SpellCard part + current NonSpell part
         float currentPct = static_cast<float>(currentAttack.currentHp) / currentAttack.maxHp;
+        currentPct = std::clamp(currentPct, 0.f, 1.f);
         return splitPoint + (currentPct * nonSpellWidth);
     } else {
         // In SpellCard: Bar only includes current SpellCard part
         float currentPct = static_cast<float>(currentAttack.currentHp) / currentAttack.maxHp;
+        currentPct = std::clamp(currentPct, 0.f, 1.f);
         return currentPct * splitPoint;
     }
 }
@@ -500,6 +814,16 @@ bool Boss::checkPhaseCompletion() {
 }
 
 float Boss::getRemainingTime() const {
+    if (mIsTransitioning) {
+        if (mTransitionPhase == TransitionPhase::ExitPause) {
+            return std::max(0.f, mTransitionConfig.exitPause.asSeconds() - mTransitionTimer.asSeconds());
+        }
+        if (mTransitionPhase == TransitionPhase::IntroPause) {
+            return std::max(0.f, mTransitionConfig.introPause.asSeconds() - mTransitionTimer.asSeconds());
+        }
+        return 0.f;
+    }
+
     if (mCurrentAttackIndex < mAttacks.size()) {
         return std::max(0.f, mAttacks[mCurrentAttackIndex].duration - mTimer.asSeconds());
     }
@@ -517,4 +841,46 @@ int Boss::getRemainingLives() const {
     }
     // Return total remaining spell cards (lives) including the current one
     return count;
+}
+
+bool Boss::isTransitioning() const {
+    return mIsTransitioning;
+}
+
+float Boss::getTransitionProgress() const {
+    if (!mIsTransitioning) return 0.f;
+
+    if (mTransitionPhase == TransitionPhase::ExitPause) {
+        float denom = std::max(0.001f, mTransitionConfig.exitPause.asSeconds());
+        return std::clamp(mTransitionTimer.asSeconds() / denom, 0.f, 1.f) * 0.25f;
+    }
+    if (mTransitionPhase == TransitionPhase::Reposition) {
+        sf::Vector2f delta = mTargetPos - getPosition();
+        float dist = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+        float span = std::max(20.f, std::sqrt((mTransitionConfig.repositionTarget.x - 300.f) * (mTransitionConfig.repositionTarget.x - 300.f)
+                                             + (mTransitionConfig.repositionTarget.y - 100.f) * (mTransitionConfig.repositionTarget.y - 100.f)) + 180.f);
+        float travelProgress = std::clamp(1.f - (dist / span), 0.f, 1.f);
+        return 0.25f + travelProgress * 0.5f;
+    }
+    if (mTransitionPhase == TransitionPhase::IntroPause) {
+        float denom = std::max(0.001f, mTransitionConfig.introPause.asSeconds());
+        float local = std::clamp(mTransitionTimer.asSeconds() / denom, 0.f, 1.f);
+        return 0.75f + local * 0.25f;
+    }
+
+    return 0.f;
+}
+
+const BossAttack* Boss::getCurrentAttack() const {
+    if (mCurrentAttackIndex >= 0 && mCurrentAttackIndex < static_cast<int>(mAttacks.size())) {
+        return &mAttacks[mCurrentAttackIndex];
+    }
+    return nullptr;
+}
+
+BossAttack* Boss::getCurrentAttackMutable() {
+    if (mCurrentAttackIndex >= 0 && mCurrentAttackIndex < static_cast<int>(mAttacks.size())) {
+        return &mAttacks[mCurrentAttackIndex];
+    }
+    return nullptr;
 }

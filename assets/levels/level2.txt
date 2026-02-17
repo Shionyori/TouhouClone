@@ -1,0 +1,127 @@
+# Level 2 Configuration
+# Theme: 夜空与边界，弹幕密度更高、节奏更紧凑
+
+# ------------------------
+# Path templates
+# ------------------------
+PATH_DEFINE high_left_curve    -60 70 120 90 240 130 330 180 420 260 500 340
+PATH_DEFINE high_right_curve   660 70 480 90 360 130 270 180 180 260 100 340
+PATH_DEFINE low_left_dive      -40 140 90 180 200 250 320 330 450 430 560 520
+PATH_DEFINE low_right_dive     640 140 510 180 400 250 280 330 150 430 40 520
+PATH_DEFINE center_loop        160 120 230 170 300 200 370 170 440 120 370 200 300 240 230 200
+PATH_DEFINE rain_lane_left     120 -60 150 80 180 210 220 350 260 500 300 760
+PATH_DEFINE rain_lane_mid      300 -60 300 80 300 210 300 350 300 500 300 760
+PATH_DEFINE rain_lane_right    480 -60 450 80 420 210 380 350 340 500 300 760
+PATH_DEFINE preboss_arc        120 120 220 150 300 180 380 150 480 120
+PATH_DEFINE cross_l2_l         70 170 200 220 360 260 520 320
+PATH_DEFINE cross_l2_r         530 170 400 220 240 260 80 320
+
+# Path profiles
+PATH_PROFILE_DEFINE glide_soft 190 0.10 180 0.12 200 0.10
+PATH_PROFILE_DEFINE pressure_fast 240 0.04 250 0.04 260 0.04
+PATH_PROFILE_DEFINE rain_heavy 200 0.00 215 0.00 230 0.00
+
+# Enemy templates
+ENEMY_DEFINE fairy_swarm     BASIC  9   0 0.95 2 0.16 220 DOWN    ORB     1 0.65 4.80 260 1
+ENEMY_DEFINE needle_hunter   SNIPER 11  0 0.70 2 0.13 285 AIMED   NEEDLE  1 0.70 5.40 270 1
+ENEMY_DEFINE rain_fairy      BASIC  10  0 0.80 3 0.11 240 DOWN    DIAMOND 1 0.60 5.60 280 1
+ENEMY_DEFINE guard_tank      TANK   55  0 1.20 3 0.20 200 SPREAD3 DIAMOND 2 0.90 7.20 220 1
+ENEMY_DEFINE ring_elite      ELITE  95  0 0.18 1 0.00 180 SPIRAL4 RING    1 1.00 8.50 220 1
+ENEMY_DEFINE cross_sniper    SNIPER 12  0 0.60 2 0.11 300 AIMED   NEEDLE  1 0.60 5.00 290 1
+
+# ------------------------
+# Phase A (0s - 16s): side curves + warm-up rain
+# ------------------------
+TIME 1.0
+ENEMY_SPAWN_PATH fairy_swarm -60 60 180 0 0.10 2 high_left_curve 0.20
++0.35 ENEMY_SPAWN_PATH fairy_swarm 660 60 180 0 0.10 2 high_right_curve 0.20
++0.35 ENEMY_SPAWN_PATH fairy_swarm -60 20 190 0 0.10 2 high_left_curve 0.20
++0.35 ENEMY_SPAWN_PATH fairy_swarm 660 20 190 0 0.10 2 high_right_curve 0.20
+
+TIME 5.3
+BARRAGE_RING 300 140 12 185 0 RING 1 4.8
++0.50 BARRAGE_AIMED_FAN 300 120 7 42 245 NEEDLE 1 4.5
+
+TIME 8.0
+ENEMY_SPAWN_PATH needle_hunter -40 140 220 0 0.12 2 low_left_dive 0.30
++0.40 ENEMY_SPAWN_PATH needle_hunter 640 140 220 0 0.12 2 low_right_dive 0.30
++0.40 ENEMY_SPAWN_PATH needle_hunter -40 90 225 0 0.12 2 low_left_dive 0.30
++0.40 ENEMY_SPAWN_PATH needle_hunter 640 90 225 0 0.12 2 low_right_dive 0.30
+
+TIME 12.5
+EMITTER_AIMED_FAN 300 140 5 36 240 0.45 3.2 ORB 1 4.2
+
+# ------------------------
+# Phase B (16s - 34s): center loop control
+# ------------------------
+TIME 16.0
+ENEMY_SPAWN_PATH_PROFILE rain_fairy 160 -30 0 0 center_loop glide_soft 0.10
++0.35 ENEMY_SPAWN_PATH_PROFILE rain_fairy 300 -30 0 0 center_loop glide_soft 0.10
++0.35 ENEMY_SPAWN_PATH_PROFILE rain_fairy 440 -30 0 0 center_loop glide_soft 0.10
+
+TIME 18.8
+EMITTER_RING 300 180 10 170 0 12 0.26 4.6 RING 1 4.8
+
+TIME 22.0
+ENEMY_SPAWN_LINE cross_sniper 4 120 -20 120 0
++0.40 BARRAGE_FAN 300 150 300 700 9 58 230 DIAMOND 1 4.8
+
+TIME 26.5
+ENEMY_SPAWN_PATH_PROFILE cross_sniper 70 -40 0 0 cross_l2_l pressure_fast 0.0
++0.32 ENEMY_SPAWN_PATH_PROFILE cross_sniper 530 -40 0 0 cross_l2_r pressure_fast 0.0
++0.32 ENEMY_SPAWN_PATH_PROFILE cross_sniper 70 -80 0 0 cross_l2_l pressure_fast 0.0
++0.32 ENEMY_SPAWN_PATH_PROFILE cross_sniper 530 -80 0 0 cross_l2_r pressure_fast 0.0
+
+TIME 30.8
+EMITTER_AIMED_FAN 300 130 7 45 265 0.30 3.6 NEEDLE 2 5.0
+
+# ------------------------
+# Phase C (34s - 54s): rain lanes + mixed pressure
+# ------------------------
+TIME 34.0
+ENEMY_SPAWN_PATH_PROFILE rain_fairy 120 -60 0 0 rain_lane_left rain_heavy 0.0
++0.25 ENEMY_SPAWN_PATH_PROFILE rain_fairy 300 -60 0 0 rain_lane_mid rain_heavy 0.0
++0.25 ENEMY_SPAWN_PATH_PROFILE rain_fairy 480 -60 0 0 rain_lane_right rain_heavy 0.0
++0.90 ENEMY_SPAWN_PATH_PROFILE rain_fairy 120 -90 0 0 rain_lane_left rain_heavy 0.0
++0.25 ENEMY_SPAWN_PATH_PROFILE rain_fairy 300 -90 0 0 rain_lane_mid rain_heavy 0.0
++0.25 ENEMY_SPAWN_PATH_PROFILE rain_fairy 480 -90 0 0 rain_lane_right rain_heavy 0.0
+
+TIME 39.5
+BARRAGE_RING 300 170 16 200 6 RING 1 5.2
+
+TIME 42.0
+ENEMY_SPAWN_LINE guard_tank 2 190 -40 220 0
++0.70 EMITTER_RING 300 190 14 195 0 15 0.22 4.2 RING 1 5.4
+
+TIME 47.0
+BARRAGE_AIMED_FAN 300 130 11 66 280 NEEDLE 2 5.2
+
+# ------------------------
+# Phase D (54s - 72s): pre-boss climax
+# ------------------------
+TIME 54.0
+ENEMY_SPAWN_PATH ring_elite 300 -60 165 0 0.20 2 preboss_arc 0.18
++0.40 ENEMY_SPAWN_PATH ring_elite 220 -60 165 0 0.20 2 preboss_arc 0.18
++0.40 ENEMY_SPAWN_PATH ring_elite 380 -60 165 0 0.20 2 preboss_arc 0.18
+
+TIME 58.5
+EMITTER_RING 300 170 18 210 0 9 0.20 4.8 RING 1 5.6
+
+TIME 62.0
+ENEMY_SPAWN_PATH cross_sniper -40 120 230 0 0.08 2 low_left_dive 0.35 final_dive_l
++0.25 ENEMY_SPAWN_PATH cross_sniper 640 120 230 0 0.08 2 low_right_dive 0.35 final_dive_r
++0.25 ENEMY_SPAWN_PATH cross_sniper -40 70 235 0 0.08 2 low_left_dive 0.35 final_dive_l
++0.25 ENEMY_SPAWN_PATH cross_sniper 640 70 235 0 0.08 2 low_right_dive 0.35 final_dive_r
+
+TIME 65.0
+ENEMY_SWITCH_PATH_PROFILE final_dive_l 0 1 cross_l2_l pressure_fast 0.0
++0.50 ENEMY_FORCE_RETREAT final_dive_r
+
+TIME 67.0
+EMITTER_AIMED_FAN 300 130 9 50 285 0.24 3.8 NEEDLE 2 5.8
+
+# ------------------------
+# Boss 2
+# ------------------------
+TIME 74.0
+BOSS 2

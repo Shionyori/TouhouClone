@@ -25,15 +25,23 @@ Game::Game()
 , mBestGrazeChain(0)
 , mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
+, mIsStageTransitioning(false)
+, mStageTransitionPhase(StageTransitionPhase::None)
+, mCurrentLevel(1)
+, mFinalLevel(2)
+, mStageTransitionTargetLevel(1)
 , mPlayerBulletDamage(1) // Default damage
 , mMissRecoveryTimer(sf::Time::Zero)
 , mGrazeChainTimer(sf::Time::Zero)
 , mGrazeFlashTimer(sf::Time::Zero)
+, mStageTransitionTimer(sf::Time::Zero)
+, mStageFreeMoveDuration(sf::seconds(1.8f))
+, mStageFadeDuration(sf::seconds(1.1f))
 , mActiveBoss(nullptr)
 {
     // Initialize Level Manager
     mLevelManager = std::make_unique<LevelManager>(*this);
-    mLevelManager->loadLevel(1);
+    mLevelManager->loadLevel(mCurrentLevel);
 
     // Initialize Player
     mPlayer = std::make_unique<Player>();
@@ -107,6 +115,13 @@ Game::Game()
     mGameOverText.setOrigin(textRect.left + textRect.width / 2.0f,
                             textRect.top + textRect.height / 2.0f);
     mGameOverText.setPosition(GameWidth / 2.0f, GameHeight / 2.0f);
+
+    mStageBannerText.setFont(mFont);
+    mStageBannerText.setCharacterSize(48);
+    mStageBannerText.setFillColor(sf::Color::White);
+    mStageBannerText.setOutlineColor(sf::Color::Black);
+    mStageBannerText.setOutlineThickness(2.f);
+    mStageBannerText.setString("");
 }
 
 Game::~Game() = default;
@@ -143,6 +158,11 @@ void Game::handleInput() {
         if (sf::Keyboard::isKeyPressed(sf::Keyboard::R)) {
             resetGame();
         }
+        return;
+    }
+
+    if (mIsStageTransitioning && mStageTransitionPhase != StageTransitionPhase::FreeMove) {
+        mPlayer->setVelocity(0.f, 0.f);
         return;
     }
 
@@ -269,6 +289,36 @@ void Game::handleInput() {
 
 void Game::update(sf::Time deltaTime) {
     if (mIsGameOver) return;
+
+    if (mIsStageTransitioning) {
+        mStageTransitionTimer -= deltaTime;
+        if (mStageTransitionTimer <= sf::Time::Zero) {
+            if (mStageTransitionPhase == StageTransitionPhase::FreeMove) {
+                mStageTransitionPhase = StageTransitionPhase::FadeOut;
+                mStageTransitionTimer = mStageFadeDuration;
+            } else if (mStageTransitionPhase == StageTransitionPhase::FadeOut) {
+                if (mStageTransitionTargetLevel > mCurrentLevel && mStageTransitionTargetLevel <= mFinalLevel) {
+                    advanceToNextStage();
+                    mStageTransitionPhase = StageTransitionPhase::FadeIn;
+                    mStageTransitionTimer = mStageFadeDuration;
+                    mStageBannerText.setString("STAGE " + std::to_string(mCurrentLevel));
+                } else {
+                    mIsStageTransitioning = false;
+                    mStageTransitionPhase = StageTransitionPhase::None;
+                    mIsGameOver = true;
+                    mGameOverText.setString("ALL CLEAR\nPress R to Restart");
+                    sf::FloatRect textRect = mGameOverText.getLocalBounds();
+                    mGameOverText.setOrigin(textRect.left + textRect.width / 2.0f,
+                                            textRect.top + textRect.height / 2.0f);
+                    mGameOverText.setPosition(GameWidth / 2.0f, GameHeight / 2.0f);
+                }
+            } else if (mStageTransitionPhase == StageTransitionPhase::FadeIn) {
+                mIsStageTransitioning = false;
+                mStageTransitionPhase = StageTransitionPhase::None;
+                mStageBannerText.setString("");
+            }
+        }
+    }
 
     if (mMissRecoveryTimer > sf::Time::Zero) {
         mMissRecoveryTimer -= deltaTime;
@@ -411,6 +461,15 @@ void Game::update(sf::Time deltaTime) {
         enemy->tryShoot(deltaTime, mBullets, mPlayer->getPosition());
     }
 
+    // During boss phase transitions, keep the screen clean and readable.
+    if (mActiveBoss && mActiveBoss->isTransitioning()) {
+        for (auto& b : mBullets) {
+            if (b.isEnemyBullet()) {
+                b.destroy();
+            }
+        }
+    }
+
     // Check for Boss Phase Completion (Moved from collision loop to handle timeouts too)
     if (mActiveBoss) {
         // Check if boss is destroyed OR phase completed
@@ -528,6 +587,10 @@ void Game::update(sf::Time deltaTime) {
             return s->isFinished();
         }), mSpells.end());
 
+    if (!mIsStageTransitioning && !mActiveBoss && mEnemies.empty() && mLevelManager->isTimelineFinished()) {
+        beginStageTransition();
+    }
+
     checkCollisions();
     if (mScore > mHiScore) {
         mHiScore = mScore;
@@ -559,7 +622,7 @@ void Game::updateStatistics(sf::Time deltaTime) {
     int minutes = totalSeconds / 60;
     int seconds = totalSeconds % 60;
     char timeBuffer[16];
-    snprintf(timeBuffer, sizeof(timeBuffer), "Time: %02d:%02d", minutes, seconds);
+    snprintf(timeBuffer, sizeof(timeBuffer), "Stage %d  %02d:%02d", mCurrentLevel, minutes, seconds);
     mTimeText.setString(timeBuffer);
 }
 
@@ -597,6 +660,31 @@ void Game::render() {
         mWindow.draw(mGameOverText);
     }
 
+    if (mIsStageTransitioning) {
+        sf::FloatRect bounds = mStageBannerText.getLocalBounds();
+        mStageBannerText.setOrigin(bounds.left + bounds.width / 2.f, bounds.top + bounds.height / 2.f);
+        mStageBannerText.setPosition(GameWidth / 2.f, GameHeight / 2.f);
+        mWindow.draw(mStageBannerText);
+
+        float alpha = 0.f;
+        if (mStageTransitionPhase == StageTransitionPhase::FadeOut) {
+            float denom = std::max(0.001f, mStageFadeDuration.asSeconds());
+            float progress = 1.f - std::clamp(mStageTransitionTimer.asSeconds() / denom, 0.f, 1.f);
+            alpha = progress * 255.f;
+        } else if (mStageTransitionPhase == StageTransitionPhase::FadeIn) {
+            float denom = std::max(0.001f, mStageFadeDuration.asSeconds());
+            float progress = std::clamp(mStageTransitionTimer.asSeconds() / denom, 0.f, 1.f);
+            alpha = progress * 255.f;
+        }
+
+        if (alpha > 0.f) {
+            sf::RectangleShape fadeOverlay(sf::Vector2f(GameWidth, GameHeight));
+            fadeOverlay.setPosition(0.f, 0.f);
+            fadeOverlay.setFillColor(sf::Color(0, 0, 0, static_cast<sf::Uint8>(std::clamp(alpha, 0.f, 255.f))));
+            mWindow.draw(fadeOverlay);
+        }
+    }
+
     // Draw Boss UI (Overlay on Game View)
     if (mActiveBoss && !mActiveBoss->isDestroyed()) {
         mWindow.setView(mGameView); // Switch to Game View for Boss UI overlay
@@ -615,7 +703,7 @@ void Game::render() {
         // Foreground
         sf::RectangleShape hpBar(sf::Vector2f(barWidth * hpPercent, 8.f));
         hpBar.setPosition(20.f, 20.f);
-        hpBar.setFillColor(sf::Color::Red);
+        hpBar.setFillColor(mActiveBoss->isTransitioning() ? sf::Color(255, 200, 80) : sf::Color::Red);
         mWindow.draw(hpBar);
 
         // Separator Line (Visual split between Spell and Non-Spell)
@@ -634,7 +722,7 @@ void Game::render() {
         }
 
         // Spell Card Name (Top Left)
-        if (mActiveBoss->isSpellCardActive()) {
+        if (!mActiveBoss->isTransitioning() && mActiveBoss->isSpellCardActive()) {
             sf::Text spellNameText;
             spellNameText.setFont(mFont);
             spellNameText.setString(mActiveBoss->getCurrentSpellName());
@@ -666,6 +754,30 @@ void Game::render() {
         // Let's put timer near the boss for better visibility or top right
         bossTimerText.setPosition(GameWidth - 50.f, 35.f);
         mWindow.draw(bossTimerText);
+
+        if (mActiveBoss->isTransitioning()) {
+            sf::Text transitionText;
+            transitionText.setFont(mFont);
+            transitionText.setString("PHASE TRANSITION");
+            transitionText.setCharacterSize(20);
+            transitionText.setFillColor(sf::Color(255, 240, 180));
+            transitionText.setOutlineColor(sf::Color::Black);
+            transitionText.setOutlineThickness(1.f);
+            sf::FloatRect tr = transitionText.getLocalBounds();
+            transitionText.setOrigin(tr.left + tr.width / 2.f, tr.top + tr.height / 2.f);
+            transitionText.setPosition(GameWidth / 2.f, 58.f);
+            mWindow.draw(transitionText);
+
+            sf::RectangleShape transBg(sf::Vector2f(220.f, 4.f));
+            transBg.setFillColor(sf::Color(80, 80, 80, 200));
+            transBg.setPosition((GameWidth - 220.f) * 0.5f, 76.f);
+            mWindow.draw(transBg);
+
+            sf::RectangleShape transFg(sf::Vector2f(220.f * mActiveBoss->getTransitionProgress(), 4.f));
+            transFg.setFillColor(sf::Color(255, 220, 120));
+            transFg.setPosition((GameWidth - 220.f) * 0.5f, 76.f);
+            mWindow.draw(transFg);
+        }
 
         // Boss Position Indicator (Bottom)
         sf::ConvexShape indicator;
@@ -982,6 +1094,12 @@ void Game::checkCollisions() {
 
 void Game::resetGame() {
     mIsGameOver = false;
+    mIsStageTransitioning = false;
+    mStageTransitionPhase = StageTransitionPhase::None;
+    mStageTransitionTimer = sf::Time::Zero;
+    mStageTransitionTargetLevel = 1;
+    mStageBannerText.setString("");
+    mCurrentLevel = 1;
     mScore = 0;
     mGrazeCount = 0;
     mGrazeChain = 0;
@@ -992,13 +1110,56 @@ void Game::resetGame() {
     mMissRecoveryTimer = sf::Time::Zero;
     mGrazeChainTimer = sf::Time::Zero;
     mGrazeFlashTimer = sf::Time::Zero;
+    mGameOverText.setString("GAME OVER\nPress R to Restart");
+    sf::FloatRect textRect = mGameOverText.getLocalBounds();
+    mGameOverText.setOrigin(textRect.left + textRect.width / 2.0f,
+                            textRect.top + textRect.height / 2.0f);
+    mGameOverText.setPosition(GameWidth / 2.0f, GameHeight / 2.0f);
     mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
     mEnemies.clear();
     mBullets.clear();
     mItems.clear();
+    mSpells.clear();
     mActiveBoss = nullptr;
     mLevelManager->reset(); // Reset Level Manager
-    mLevelManager->loadLevel(1); // Reload Level 1
+    mLevelManager->loadLevel(mCurrentLevel); // Reload current start level
+}
+
+void Game::beginStageTransition() {
+    mIsStageTransitioning = true;
+    mStageTransitionPhase = StageTransitionPhase::FreeMove;
+    mStageTransitionTimer = mStageFreeMoveDuration;
+    mStageTransitionTargetLevel = (mCurrentLevel < mFinalLevel) ? (mCurrentLevel + 1) : mCurrentLevel;
+
+    if (mCurrentLevel < mFinalLevel) {
+        mStageBannerText.setString("STAGE " + std::to_string(mCurrentLevel) + " CLEAR");
+    } else {
+        mStageBannerText.setString("ALL CLEAR");
+    }
+
+    for (auto& bullet : mBullets) {
+        if (bullet.isEnemyBullet()) bullet.destroy();
+    }
+}
+
+void Game::advanceToNextStage() {
+    mCurrentLevel = std::min(mFinalLevel, mCurrentLevel + 1);
+    mLevelTime = sf::Time::Zero;
+    mFireTimer = sf::Time::Zero;
+    mHomingFireTimer = sf::Time::Zero;
+    mSpawnTimer = sf::Time::Zero;
+
+    mBullets.clear();
+    mEnemies.clear();
+    mItems.clear();
+    mSpells.clear();
+    mActiveBoss = nullptr;
+
+    mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
+    mPlayer->setInvincible(sf::seconds(2.0f));
+
+    mLevelManager->reset();
+    mLevelManager->loadLevel(mCurrentLevel);
 }
 
 Enemy* Game::spawnEnemy(Enemy::Type type, float x, float y) {

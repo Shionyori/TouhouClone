@@ -32,6 +32,13 @@ public:
     std::size_t switchEnemiesPathProfileByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut = false, bool useCurve = false, float curveTension = 0.f);
 
 private:
+    enum class StageTransitionPhase {
+        None,
+        FreeMove,
+        FadeOut,
+        FadeIn
+    };
+
     void processEvents();
     void update(sf::Time deltaTime);
     void render();
@@ -40,6 +47,8 @@ private:
     void checkCollisions();
     void updateStatistics(sf::Time deltaTime);
     void resetGame();
+    void beginStageTransition();
+    void advanceToNextStage();
 
     sf::RenderWindow mWindow;
     std::unique_ptr<Player> mPlayer;
@@ -60,6 +69,7 @@ private:
     sf::Text mGrazeText;
     sf::Text mTimeText;
     sf::Text mGameOverText;
+    sf::Text mStageBannerText;
     sf::RectangleShape mSidebarBackground;
     sf::View mGameView;
     sf::View mUiView;
@@ -72,10 +82,18 @@ private:
     int mBestGrazeChain;
     sf::Time mLevelTime;
     bool mIsGameOver;
+    bool mIsStageTransitioning;
+    StageTransitionPhase mStageTransitionPhase;
+    int mCurrentLevel;
+    int mFinalLevel;
+    int mStageTransitionTargetLevel;
     int mPlayerBulletDamage; // Variable for player bullet damage
     sf::Time mMissRecoveryTimer;
     sf::Time mGrazeChainTimer;
     sf::Time mGrazeFlashTimer;
+    sf::Time mStageTransitionTimer;
+    sf::Time mStageFreeMoveDuration;
+    sf::Time mStageFadeDuration;
 
     // 简单的生成子弹计时器
     sf::Time mFireTimer;
