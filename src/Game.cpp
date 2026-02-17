@@ -21,10 +21,14 @@ Game::Game()
 , mScore(0)
 , mHiScore(0)
 , mGrazeCount(0)
+, mGrazeChain(0)
+, mBestGrazeChain(0)
 , mLevelTime(sf::Time::Zero)
 , mIsGameOver(false)
 , mPlayerBulletDamage(1) // Default damage
 , mMissRecoveryTimer(sf::Time::Zero)
+, mGrazeChainTimer(sf::Time::Zero)
+, mGrazeFlashTimer(sf::Time::Zero)
 , mActiveBoss(nullptr)
 {
     // Initialize Level Manager
@@ -273,6 +277,21 @@ void Game::update(sf::Time deltaTime) {
         }
     }
 
+    if (mGrazeChainTimer > sf::Time::Zero) {
+        mGrazeChainTimer -= deltaTime;
+        if (mGrazeChainTimer <= sf::Time::Zero) {
+            mGrazeChainTimer = sf::Time::Zero;
+            mGrazeChain = 0;
+        }
+    }
+
+    if (mGrazeFlashTimer > sf::Time::Zero) {
+        mGrazeFlashTimer -= deltaTime;
+        if (mGrazeFlashTimer < sf::Time::Zero) {
+            mGrazeFlashTimer = sf::Time::Zero;
+        }
+    }
+
     // Update Level Time and Score
     mLevelTime += deltaTime;
     
@@ -387,16 +406,7 @@ void Game::update(sf::Time deltaTime) {
 
     // update enemies
     for (auto& enemy : mEnemies) {
-        float difficultyScale = 1.0f;
-        if (enemy.get() != mActiveBoss) {
-            switch (enemy->getType()) {
-                case Enemy::Basic: difficultyScale = 1.00f; break;
-                case Enemy::Sniper: difficultyScale = 1.08f; break;
-                case Enemy::Tank: difficultyScale = 0.95f; break;
-                case Enemy::Elite: difficultyScale = 1.15f; break;
-            }
-        }
-        enemy->setDifficultyScale(difficultyScale);
+        enemy->setDifficultyScale(1.0f);
         enemy->update(deltaTime);
         enemy->tryShoot(deltaTime, mBullets, mPlayer->getPosition());
     }
@@ -537,7 +547,12 @@ void Game::updateStatistics(sf::Time deltaTime) {
     snprintf(buffer, sizeof(buffer), "Power: %.2f", mPlayer->getPower());
     mPowerText.setString(buffer);
 
-    mGrazeText.setString("Graze: " + std::to_string(mGrazeCount));
+    mGrazeText.setString("Graze: " + std::to_string(mGrazeCount) + "  x" + std::to_string(std::max(1, mGrazeChain)));
+    if (mGrazeFlashTimer > sf::Time::Zero) {
+        mGrazeText.setFillColor(sf::Color(160, 255, 255));
+    } else {
+        mGrazeText.setFillColor(sf::Color::White);
+    }
 
     // Format time
     int totalSeconds = static_cast<int>(mLevelTime.asSeconds());
@@ -714,6 +729,8 @@ void Game::checkCollisions() {
             mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
             mPlayer->setInvincible(sf::seconds(3.0f));
             mMissRecoveryTimer = sf::seconds(5.0f);
+            mGrazeChain = 0;
+            mGrazeChainTimer = sf::Time::Zero;
 
             int droppedPowerItems = std::clamp(static_cast<int>(lostPower / 0.05f), 0, 24);
             sf::Vector2f center = mPlayer->getPosition();
@@ -807,8 +824,9 @@ void Game::checkCollisions() {
     }
 
     // Check collision between Player and Enemy Bullets
-    float grazeDistance = 15.f; // Distance to trigger graze
+    float baseGrazeMargin = mPlayer->isFocused() ? 22.f : 18.f;
     sf::Vector2f playerPos = mPlayer->getPosition();
+    float playerHitboxRadius = mPlayer->getHitboxBounds().width * 0.5f;
 
     for (auto& bullet : mBullets) {
         if (!bullet.isEnemyBullet()) continue;
@@ -817,24 +835,32 @@ void Game::checkCollisions() {
         // Skip if bullet is already "removed" (off screen)
         if (bullet.getPosition().x < -50.f) continue;
 
+        bool isDirectHit = playerHitbox.intersects(bullet.getBounds());
+
         // Graze Check
-        if (!bullet.isGrazed()) {
+        if (!isDirectHit && !bullet.isGrazed() && !mPlayer->isSpellActive() && !mPlayer->isInvincible()) {
             sf::Vector2f bulletPos = bullet.getPosition();
             float dx = playerPos.x - bulletPos.x;
             float dy = playerPos.y - bulletPos.y;
             float distSq = dx*dx + dy*dy;
-            
-            // Simple distance check (assuming circular hitboxes for graze)
-            // Player radius ~3, Bullet radius ~2. Graze radius ~20 total
-            if (distSq < (grazeDistance + 5.f) * (grazeDistance + 5.f)) {
+
+            float bulletRadius = bullet.getBounds().width * 0.5f;
+            float grazeRadius = playerHitboxRadius + bulletRadius + baseGrazeMargin;
+
+            if (distSq <= grazeRadius * grazeRadius) {
                 bullet.graze();
                 mGrazeCount++;
-                mScore += 500; // Points for graze
-                // Play graze sound if available
+                mGrazeChain = std::min(999, mGrazeChain + 1);
+                mBestGrazeChain = std::max(mBestGrazeChain, mGrazeChain);
+                mGrazeChainTimer = sf::seconds(0.75f);
+                mGrazeFlashTimer = sf::seconds(0.15f);
+
+                int grazeBonus = 200 + std::min(1800, (mGrazeChain - 1) * 40);
+                mScore += grazeBonus;
             }
         }
 
-        if (playerHitbox.intersects(bullet.getBounds())) {
+        if (isDirectHit) {
             if (mPlayer->isSpellActive() || mPlayer->isInvincible()) {
                 // Invincible, destroy bullet
                 bullet.destroy();
@@ -958,10 +984,14 @@ void Game::resetGame() {
     mIsGameOver = false;
     mScore = 0;
     mGrazeCount = 0;
+    mGrazeChain = 0;
+    mBestGrazeChain = 0;
     mPlayer->setLives(3);
     mPlayer->setSpells(2);
     mPlayer->setPower(1.0f); // Reset power to 1.0 on new game
     mMissRecoveryTimer = sf::Time::Zero;
+    mGrazeChainTimer = sf::Time::Zero;
+    mGrazeFlashTimer = sf::Time::Zero;
     mPlayer->reset(GameWidth / 2.f, GameHeight - 100.f);
     mEnemies.clear();
     mBullets.clear();

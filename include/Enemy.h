@@ -33,6 +33,14 @@ public:
         int shotDamage = 1;
     };
 
+    struct StateMachineConfig {
+        sf::Time enterDuration = sf::seconds(0.8f);
+        sf::Time attackDuration = sf::seconds(6.0f);
+        float retreatSpeedY = 240.f;
+        bool stopDuringAttack = true;
+        bool enableRetreat = true;
+    };
+
     using AttackBehavior = std::function<void(Enemy&, sf::Time, std::vector<Bullet>&, sf::Vector2f)>;
 
     Enemy(Type type, float x, float y);
@@ -50,6 +58,12 @@ public:
     void setShotDamage(int damage);
     void setCustomAttackBehavior(const AttackBehavior& behavior);
     void clearCustomAttackBehavior();
+
+    void setStateMachineConfig(const StateMachineConfig& config);
+    StateMachineConfig getStateMachineConfig() const;
+
+    void setAutoRetreat(sf::Time attackDuration, float leaveSpeed = 240.f, bool enabled = true);
+    void disableAutoRetreat();
 
     void setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime = sf::Time::Zero, bool easeInOut = false, bool useCurve = false, float curveTension = 0.0f);
     void clearWaypointPath();
@@ -107,4 +121,14 @@ protected:
     int mShotsPerBurst;       // Number of bullets per wave (e.g. 3)
     sf::Time mBurstInterval;  // Time between individual bullets in a wave (e.g. 0.1s)
     float mBulletSpeed;       // Speed of the bullets
+    float mMoveSpeedY;
+    StateMachineConfig mStateMachineConfig;
+
+    // Lifecycle: attack for a while, then retreat off-screen by default
+    bool mCanAttack;
+    bool mAutoRetreatEnabled;
+    bool mRetreatTriggered;
+    sf::Time mLifeTimer;
+    sf::Time mAttackDuration;
+    float mRetreatSpeed;
 };

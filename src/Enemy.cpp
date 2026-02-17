@@ -59,7 +59,7 @@ Enemy::Enemy(Type type, float x, float y)
 , mAttackPattern(AttackPattern::Down)
 , mBulletStyle(Bullet::Style::EnemyOrb)
 , mShotDamage(1)
-, mUseTypeBehavior(true)
+, mUseTypeBehavior(false)
 , mUseWaypointPath(false)
 , mCurrentWaypointIndex(0)
 , mWaypointSpeed(0.f)
@@ -77,6 +77,14 @@ Enemy::Enemy(Type type, float x, float y)
 , mShotsPerBurst(3)
 , mBurstInterval(sf::seconds(0.3f))
 , mBulletSpeed(200.f)
+, mMoveSpeedY(120.f)
+, mStateMachineConfig()
+, mCanAttack(true)
+, mAutoRetreatEnabled(true)
+, mRetreatTriggered(false)
+, mLifeTimer(sf::Time::Zero)
+, mAttackDuration(sf::seconds(8.0f))
+, mRetreatSpeed(240.f)
 {
     setPosition(x, y);
     
@@ -93,61 +101,76 @@ Enemy::Enemy(Type type, float x, float y)
     // mHitbox.setFillColor(sf::Color::Red); // Debug visualization
 
     if (type == Basic) {
-        mHitpoints = 5;
-        setVelocity(0.f, 100.f);
         mShape.setFillColor(sf::Color::Blue);
-
-        mWaveInterval = sf::seconds(2.0f);
-        mShotsPerBurst = 3;
-        mBurstInterval = sf::seconds(0.3f);
-        mBulletSpeed = 200.f;
-        mAttackPattern = AttackPattern::Down;
-        mBulletStyle = Bullet::Style::EnemyOrb;
     } else if (type == Sniper) {
-        mHitpoints = 3;
-        setVelocity(0.f, 200.f);
         mShape.setFillColor(sf::Color::Cyan);
-
-        mWaveInterval = sf::seconds(9999.f); // Controlled by state machine
-        mShotsPerBurst = 5;
-        mBurstInterval = sf::seconds(0.2f);
-        mBulletSpeed = 300.f;
-        mAttackPattern = AttackPattern::Aimed;
-        mBulletStyle = Bullet::Style::EnemyNeedle;
     } else if (type == Tank) {
-        mHitpoints = 30;
-        setVelocity(0.f, 50.f);
         mShape.setFillColor(sf::Color::Magenta);
         mShape.setSize(sf::Vector2f(40.f, 40.f));
         mShape.setOrigin(20.f, 20.f);
         mHitbox.setRadius(25.f); // Larger hitbox for tank (50px diameter vs 40px visual)
         mHitbox.setOrigin(25.f, 25.f);
-
-        mWaveInterval = sf::seconds(2.5f);
-        mShotsPerBurst = 5;
-        mBurstInterval = sf::seconds(0.2f);
-        mBulletSpeed = 150.f;
-        mAttackPattern = AttackPattern::Spread3;
-        mBulletStyle = Bullet::Style::EnemyDiamond;
     } else if (type == Elite) {
-        mHitpoints = 100;
-        setVelocity(0.f, 150.f);
         mShape.setFillColor(sf::Color::Yellow);
         mShape.setSize(sf::Vector2f(30.f, 30.f));
         mShape.setOrigin(15.f, 15.f);
         mHitbox.setRadius(20.f);
         mHitbox.setOrigin(20.f, 20.f);
-
-        mWaveInterval = sf::seconds(0.05f);
-        mShotsPerBurst = 1;
-        mBurstInterval = sf::Time::Zero;
-        mBulletSpeed = 180.f;
-        mAttackPattern = AttackPattern::Spiral4;
-        mBulletStyle = Bullet::Style::EnemyRing;
     }
+
+    mHitpoints = 5;
+    mWaveInterval = sf::seconds(1.2f);
+    mShotsPerBurst = 2;
+    mBurstInterval = sf::seconds(0.2f);
+    mBulletSpeed = 220.f;
+    mAttackPattern = AttackPattern::Down;
+    mBulletStyle = Bullet::Style::EnemyOrb;
+    mStateMachineConfig.enterDuration = sf::seconds(0.8f);
+    mStateMachineConfig.attackDuration = sf::seconds(6.0f);
+    mStateMachineConfig.retreatSpeedY = 240.f;
+    mStateMachineConfig.stopDuringAttack = true;
+    mStateMachineConfig.enableRetreat = true;
+
+    mMoveSpeedY = 120.f;
+    mState = Entering;
+    mStateTimer = sf::Time::Zero;
+    mCanAttack = false;
+    setVelocity(0.f, mMoveSpeedY);
+    mAttackDuration = mStateMachineConfig.attackDuration;
+    mRetreatSpeed = mStateMachineConfig.retreatSpeedY;
 }
 
 void Enemy::update(sf::Time deltaTime) {
+    mStateTimer += deltaTime;
+
+    if (mState == Entering) {
+        if (!mUseWaypointPath) {
+            setVelocity(0.f, mMoveSpeedY);
+        }
+
+        if (mStateTimer >= mStateMachineConfig.enterDuration) {
+            mState = Hovering;
+            mStateTimer = sf::Time::Zero;
+            mCanAttack = true;
+            if (mStateMachineConfig.stopDuringAttack && !mUseWaypointPath) {
+                setVelocity(0.f, 0.f);
+            }
+        }
+    } else if (mState == Hovering) {
+        if (mAutoRetreatEnabled && mStateMachineConfig.enableRetreat && !mRetreatTriggered && mStateTimer >= mStateMachineConfig.attackDuration) {
+            mRetreatTriggered = true;
+            mCanAttack = false;
+            clearWaypointPath();
+            mState = Leaving;
+            mStateTimer = sf::Time::Zero;
+            mBurstShotsLeft = 0;
+            mFireTimer = sf::Time::Zero;
+            setVelocity(0.f, std::max(120.f, mRetreatSpeed));
+        }
+    } else if (mState == Leaving) {
+        setVelocity(0.f, std::max(120.f, mRetreatSpeed));
+    }
+
     if (mUseWaypointPath && !mWaypointPath.empty()) {
         if (mWaypointHolding) {
             mWaypointHoldTimer += deltaTime;
@@ -225,40 +248,6 @@ void Enemy::update(sf::Time deltaTime) {
         return;
     }
 
-    if (mUseTypeBehavior && mType == Sniper) {
-        if (mState == Entering) {
-            // Move down until y > 100
-            if (getPosition().y > 100.f) {
-                mState = Hovering;
-                setVelocity(0.f, 0.f);
-                mStateTimer = sf::Time::Zero;
-            }
-        } else if (mState == Hovering) {
-            mStateTimer += deltaTime;
-            // Wait for attack to finish + some delay
-            if (mHasAttacked && mBurstShotsLeft == 0 && mStateTimer > sf::seconds(1.0f)) {
-                mState = Leaving;
-                setVelocity(0.f, 200.f);
-            }
-        } else if (mState == Leaving) {
-            // Just moving down
-        }
-    } else if (mUseTypeBehavior && mType == Elite) {
-        if (mState == Entering) {
-            if (getPosition().y > 150.f) {
-                mState = Hovering;
-                setVelocity(0.f, 0.f);
-                mStateTimer = sf::Time::Zero;
-            }
-        } else if (mState == Hovering) {
-            mStateTimer += deltaTime;
-            if (mStateTimer > sf::seconds(8.0f)) { // Stay for 8 seconds
-                mState = Leaving;
-                setVelocity(0.f, 200.f);
-            }
-        }
-    }
-
     Entity::update(deltaTime);
     mShape.setPosition(getPosition());
     mHitbox.setPosition(getPosition());
@@ -285,6 +274,10 @@ sf::FloatRect Enemy::getBounds() const {
 }
 
 void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos) {
+    if (!mCanAttack) {
+        return;
+    }
+
     mFireTimer += deltaTime;
 
     if (mCustomAttackBehavior) {
@@ -300,19 +293,7 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
     }
     float effectiveBulletSpeed = mBulletSpeed * (1.0f + 0.18f * (clampedScale - 1.0f));
 
-    // Sniper legacy logic controlled by state machine
-    if (mUseTypeBehavior && mType == Sniper && !mUseWaypointPath) {
-        if (mState == Hovering && !mHasAttacked && mStateTimer > sf::seconds(0.5f)) {
-            mBurstShotsLeft = mShotsPerBurst;
-            mFireTimer = sf::Time::Zero;
-            mHasAttacked = true;
-        }
-    }
-
     bool canStartBurst = true;
-    if (mUseTypeBehavior && mType == Sniper && !mUseWaypointPath) {
-        canStartBurst = false;
-    }
 
     if (mAttackPattern == AttackPattern::Spiral4 || mAttackPattern == AttackPattern::Ring8) {
         if (mFireTimer >= effectiveWaveInterval) {
@@ -380,12 +361,20 @@ void Enemy::setCombatConfig(const CombatConfig& config, bool disableTypeBehavior
     mAttackPattern = config.attackPattern;
     mBulletStyle = config.bulletStyle;
     mShotDamage = std::max(1, config.shotDamage);
-    setVelocity(0.f, config.moveSpeedY);
+    mMoveSpeedY = config.moveSpeedY;
+    if (!mUseWaypointPath) {
+        setVelocity(0.f, mMoveSpeedY);
+    }
+
+    mState = Entering;
+    mStateTimer = sf::Time::Zero;
+    mCanAttack = false;
+    mRetreatTriggered = false;
+    mLifeTimer = sf::Time::Zero;
+    mBurstShotsLeft = 0;
 
     if (disableTypeBehavior) {
         mUseTypeBehavior = false;
-        mState = Hovering;
-        mStateTimer = sf::Time::Zero;
     }
 }
 
@@ -453,4 +442,40 @@ void Enemy::clearWaypointPath() {
     mWaypointHolding = false;
     mWaypointSegmentActive = false;
     mWaypointSegmentElapsed = sf::Time::Zero;
+}
+
+void Enemy::setAutoRetreat(sf::Time attackDuration, float leaveSpeed, bool enabled) {
+    mAutoRetreatEnabled = enabled;
+    mAttackDuration = (attackDuration > sf::Time::Zero) ? attackDuration : sf::seconds(8.0f);
+    mStateMachineConfig.attackDuration = mAttackDuration;
+    mRetreatSpeed = std::max(60.f, leaveSpeed);
+    mStateMachineConfig.retreatSpeedY = mRetreatSpeed;
+    mStateMachineConfig.enableRetreat = enabled;
+
+    if (!enabled) {
+        mRetreatTriggered = false;
+    }
+}
+
+void Enemy::disableAutoRetreat() {
+    setAutoRetreat(sf::seconds(8.0f), mRetreatSpeed, false);
+}
+
+void Enemy::setStateMachineConfig(const StateMachineConfig& config) {
+    mStateMachineConfig = config;
+    if (mStateMachineConfig.enterDuration < sf::Time::Zero) {
+        mStateMachineConfig.enterDuration = sf::Time::Zero;
+    }
+    if (mStateMachineConfig.attackDuration <= sf::Time::Zero) {
+        mStateMachineConfig.attackDuration = sf::seconds(0.01f);
+    }
+    mStateMachineConfig.retreatSpeedY = std::max(60.f, mStateMachineConfig.retreatSpeedY);
+
+    mAttackDuration = mStateMachineConfig.attackDuration;
+    mRetreatSpeed = mStateMachineConfig.retreatSpeedY;
+    mAutoRetreatEnabled = mStateMachineConfig.enableRetreat;
+}
+
+Enemy::StateMachineConfig Enemy::getStateMachineConfig() const {
+    return mStateMachineConfig;
 }

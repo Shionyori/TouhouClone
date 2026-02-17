@@ -11,6 +11,8 @@ Boss::Boss(float x, float y)
 , mPhaseFinished(false)
 , mIsTransitioning(false)
 {
+    disableAutoRetreat();
+
     mShape.setSize(sf::Vector2f(60.f, 60.f));
     mShape.setOrigin(30.f, 30.f);
     mShape.setFillColor(sf::Color::Red);

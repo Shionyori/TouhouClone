@@ -51,11 +51,16 @@
 
 ### 2.3 敌机参数化生成
 
-- `SPAWN_CUSTOM TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage`
-- `SPAWN_CUSTOM_PATH_USE TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage pathSpeed loop holdSec easeFlag pathName [curveTension]`
+- `SPAWN_CUSTOM TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage [enterSec] [attackSec] [retreatSpeedY] [retreatEnabled]`
+- `SPAWN_CUSTOM_PATH_USE TYPE x y hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage pathSpeed loop holdSec easeFlag pathName [curveTension] [enterSec] [attackSec] [retreatSpeedY] [retreatEnabled]`
 
 说明：
 - `SPAWN_CUSTOM*` 用于完全参数化敌机战斗行为。
+- 可选状态机参数：
+  - `enterSec`：进场阶段持续时间。
+  - `attackSec`：攻击阶段持续时间。
+  - `retreatSpeedY`：撤离阶段纵向速度。
+  - `retreatEnabled`：`0/1`，是否自动进入撤离阶段。
 - `easeFlag` 路径模式：
   - `0`：线性路径
   - `1`：缓动路径（ease-in-out）
@@ -64,13 +69,18 @@
 
 ### 2.4 敌机模板复用（推荐）
 
-- `ENEMY_DEFINE name TYPE hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage`
+- `ENEMY_DEFINE name TYPE hp moveSpeedY waveIntervalSec shotsPerBurst burstIntervalSec bulletSpeed attackPattern bulletStyle damage [enterSec] [attackSec] [retreatSpeedY] [retreatEnabled]`
 - `ENEMY_SPAWN name x y`
+- `ENEMY_SPAWN_LINE name count startX startY stepX stepY`
 - `ENEMY_SPAWN_PATH name x y pathSpeed loop holdSec easeFlag pathName [curveTension]`
+- `ENEMY_SPAWN_PATH_LINE name count startX startY stepX stepY pathSpeed loop holdSec easeFlag pathName [curveTension]`
 
 说明：
 - 适合复用常见敌机配置，减少长参数重复。
 - 模板作用域为当前关卡文件。
+- 模板可同时复用战斗参数与状态机参数（进场/攻击/撤离）。
+- `ENEMY_SPAWN_LINE` 可按模板快速生成整排/斜排编队。
+- `ENEMY_SPAWN_PATH_LINE` 可按模板批量生成“同构路径偏移编队”（每个敌机会在路径模板上按生成偏移量整体平移）。
 - `easeFlag` 的模式定义与 `SPAWN_CUSTOM_PATH_USE` 一致（`0/1/2`）。
 - 当 `easeFlag = 2` 时，可在 `pathName` 后追加可选 `curveTension`。
 

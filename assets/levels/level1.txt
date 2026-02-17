@@ -20,11 +20,14 @@ PATH_DEFINE cross_r  520 180 380 220 220 250 80 300
 PATH_DEFINE mid_arc  120 140 240 190 360 190 480 140
 
 # Enemy templates
-ENEMY_DEFINE scout_side   BASIC 7   0 1.20 2 0.20 210 DOWN    ORB     1
-ENEMY_DEFINE sniper_side  SNIPER 9  0 0.95 2 0.16 260 AIMED   NEEDLE  1
-ENEMY_DEFINE orbiter      BASIC 10  0 0.80 2 0.14 220 SPREAD3 DIAMOND 1
-ENEMY_DEFINE diver_fast   SNIPER 8  0 0.65 3 0.10 280 AIMED   NEEDLE  1
-ENEMY_DEFINE elite_ring   ELITE 70  0 0.15 1 0.00 180 SPIRAL4 RING    1
+ENEMY_DEFINE scout_side      BASIC  7   0 1.20 2 0.20 210 DOWN    ORB     1 0.70 5.80 240 1
+ENEMY_DEFINE sniper_side     SNIPER 9   0 0.95 2 0.16 260 AIMED   NEEDLE  1 0.85 6.40 260 1
+ENEMY_DEFINE orbiter         BASIC  10  0 0.80 2 0.14 220 SPREAD3 DIAMOND 1 0.75 7.20 230 1
+ENEMY_DEFINE diver_fast      SNIPER 8   0 0.65 3 0.10 280 AIMED   NEEDLE  1 0.55 4.60 300 1
+ENEMY_DEFINE elite_ring      ELITE  70  0 0.15 1 0.00 180 SPIRAL4 RING    1 1.00 8.00 220 1
+ENEMY_DEFINE lane_basic      BASIC  8   0 1.10 2 0.18 215 DOWN    ORB     1 0.70 5.20 250 1
+ENEMY_DEFINE arc_runner      BASIC  8   0 0.90 2 0.16 220 DOWN    ORB     1 0.70 5.50 250 1
+ENEMY_DEFINE heavy_tank      TANK   45  0 1.35 3 0.22 190 SPREAD3 DIAMOND 2 1.00 7.80 210 1
 
 # ------------------------
 # Phase A (0s - 14s): warm-up / side lanes
@@ -36,7 +39,7 @@ ENEMY_SPAWN_PATH scout_side -40 80 170 0 0.15 2 side_left_s 0.20
 +0.40 ENEMY_SPAWN_PATH scout_side 640 40 180 0 0.15 2 side_right_s 0.20
 
 TIME 4.8
-SPAWN_LINE BASIC 6 130 -30 70 0
+ENEMY_SPAWN_LINE lane_basic 6 130 -30 70 0
 +0.30 BARRAGE_FAN 300 130 300 700 7 60 210 ORB 1 5.0
 
 TIME 7.5
@@ -52,14 +55,10 @@ BARRAGE_RING 300 170 10 170 0 RING 1 4.5
 # Phase B (14s - 30s): ordered top-entry orbit squad
 # ------------------------
 TIME 14.0
-ENEMY_SPAWN_PATH orbiter 140 -80 175 0 0.25 2 orbit_left_exit 0.12
-+0.35 ENEMY_SPAWN_PATH orbiter 180 -80 175 0 0.25 2 orbit_left_exit 0.12
-+0.35 ENEMY_SPAWN_PATH orbiter 220 -80 175 0 0.25 2 orbit_left_exit 0.12
+ENEMY_SPAWN_PATH_LINE orbiter 3 140 -80 40 0 175 0 0.25 2 orbit_left_exit 0.12
 
 TIME 15.1
-ENEMY_SPAWN_PATH orbiter 460 -80 175 0 0.25 2 orbit_right_exit 0.12
-+0.35 ENEMY_SPAWN_PATH orbiter 420 -80 175 0 0.25 2 orbit_right_exit 0.12
-+0.35 ENEMY_SPAWN_PATH orbiter 380 -80 175 0 0.25 2 orbit_right_exit 0.12
+ENEMY_SPAWN_PATH_LINE orbiter 3 460 -80 -40 0 175 0 0.25 2 orbit_right_exit 0.12
 
 # Support fire while orbit squad is looping near upper-mid area
 TIME 17.0
@@ -69,8 +68,8 @@ TIME 21.5
 BARRAGE_AIMED_FAN 300 140 9 52 250 NEEDLE 1 4.5
 
 TIME 24.0
-SPAWN_PATH_EASE_USE BASIC 120 -30 220 0 0.15 mid_arc
-+0.40 SPAWN_PATH_EASE_USE BASIC 480 -30 220 0 0.15 mid_arc
+ENEMY_SPAWN_PATH arc_runner 120 -30 220 0 0.15 1 mid_arc
++0.40 ENEMY_SPAWN_PATH arc_runner 480 -30 220 0 0.15 1 mid_arc
 
 # ------------------------
 # Phase C (30s - 48s): cross pressure + mixed bullets
@@ -100,7 +99,7 @@ EMITTER_AIMED_FAN 300 150 7 40 260 0.30 3.4 NEEDLE 2 5.2
 # Phase D (48s - 66s): pre-boss climax
 # ------------------------
 TIME 48.0
-SPAWN_LINE TANK 3 180 -40 120 0
+ENEMY_SPAWN_LINE heavy_tank 3 180 -40 120 0
 +0.60 BARRAGE_RING 300 180 14 190 8 RING 1 5.0
 
 TIME 51.0

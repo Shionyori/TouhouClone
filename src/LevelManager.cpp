@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <optional>
 
@@ -207,6 +208,10 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             std::string patternStr = "DOWN";
             std::string styleStr = "ORB";
             int damage = 1;
+            float enterSec = 0.8f;
+            float attackSec = 6.0f;
+            float retreatSpeedY = 240.f;
+            int retreatEnabled = 1;
 
             if (!parseRequiredString(templateName, "templateName") || !parseRequiredString(typeStr, "type") ||
                 !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
@@ -226,6 +231,25 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             enemyTemplate.combatConfig.bulletStyle = parseBulletStyle(styleStr);
             enemyTemplate.combatConfig.shotDamage = std::max(1, damage);
 
+            if (!(ss >> enterSec)) {
+                enterSec = 0.8f;
+            }
+            if (!(ss >> attackSec)) {
+                attackSec = 6.0f;
+            }
+            if (!(ss >> retreatSpeedY)) {
+                retreatSpeedY = 240.f;
+            }
+            if (!(ss >> retreatEnabled)) {
+                retreatEnabled = 1;
+            }
+
+            enemyTemplate.stateMachineConfig.enterDuration = sf::seconds(std::max(0.f, enterSec));
+            enemyTemplate.stateMachineConfig.attackDuration = sf::seconds(std::max(0.01f, attackSec));
+            enemyTemplate.stateMachineConfig.retreatSpeedY = std::max(60.f, retreatSpeedY);
+            enemyTemplate.stateMachineConfig.enableRetreat = (retreatEnabled != 0);
+            enemyTemplate.stateMachineConfig.stopDuringAttack = (std::abs(moveSpeedY) < 0.0001f);
+
             mEnemyTemplates[templateName] = enemyTemplate;
         }
         else if (command == "ENEMY_SPAWN") {
@@ -243,6 +267,39 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 Enemy* enemy = game.spawnEnemy(it->second.type, x, y);
                 if (enemy) {
                     enemy->setCombatConfig(it->second.combatConfig, true);
+                    enemy->setStateMachineConfig(it->second.stateMachineConfig);
+                }
+            }});
+        }
+        else if (command == "ENEMY_SPAWN_LINE") {
+            std::string templateName;
+            int count = 0;
+            float startX = 0.f;
+            float startY = 0.f;
+            float stepX = 0.f;
+            float stepY = 0.f;
+            if (!parseRequiredString(templateName, "templateName") || !parseRequiredInt(count, "count") || !parseRequired(startX, "startX") ||
+                !parseRequired(startY, "startY") || !parseRequired(stepX, "stepX") || !parseRequired(stepY, "stepY")) return;
+
+            if (count <= 0) {
+                warn(lineNo, "ENEMY_SPAWN_LINE requires count > 0");
+                return;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, lineNo, warn](Game& game) {
+                auto it = mEnemyTemplates.find(templateName);
+                if (it == mEnemyTemplates.end()) {
+                    warn(lineNo, "ENEMY_SPAWN_LINE references undefined template: " + templateName);
+                    return;
+                }
+
+                for (int i = 0; i < count; ++i) {
+                    float x = startX + stepX * static_cast<float>(i);
+                    float y = startY + stepY * static_cast<float>(i);
+                    Enemy* enemy = game.spawnEnemy(it->second.type, x, y);
+                    if (!enemy) continue;
+                    enemy->setCombatConfig(it->second.combatConfig, true);
+                    enemy->setStateMachineConfig(it->second.stateMachineConfig);
                 }
             }});
         }
@@ -279,9 +336,75 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 Enemy* enemy = game.spawnEnemy(enemyIt->second.type, x, y);
                 if (enemy) {
                     enemy->setCombatConfig(enemyIt->second.combatConfig, true);
+                    enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
                     bool useEase = (easeFlag == 1);
                     bool useCurve = (easeFlag == 2);
                     enemy->setWaypointPath(pathIt->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), useEase, useCurve, curveTension);
+                }
+            }});
+        }
+        else if (command == "ENEMY_SPAWN_PATH_LINE") {
+            std::string templateName;
+            int count = 0;
+            float startX = 0.f, startY = 0.f;
+            float stepX = 0.f, stepY = 0.f;
+            float pathSpeed = 160.f;
+            int loopFlag = 0;
+            float holdSec = 0.f;
+            int easeFlag = 0;
+            std::string pathName;
+            float curveTension = 0.f;
+
+            if (!parseRequiredString(templateName, "templateName") || !parseRequiredInt(count, "count") ||
+                !parseRequired(startX, "startX") || !parseRequired(startY, "startY") ||
+                !parseRequired(stepX, "stepX") || !parseRequired(stepY, "stepY") ||
+                !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") ||
+                !parseRequired(holdSec, "holdSec") || !parseRequiredInt(easeFlag, "easeFlag") ||
+                !parseRequiredString(pathName, "pathName")) return;
+
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+
+            if (count <= 0) {
+                warn(lineNo, "ENEMY_SPAWN_PATH_LINE requires count > 0");
+                return;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
+                auto enemyIt = mEnemyTemplates.find(templateName);
+                if (enemyIt == mEnemyTemplates.end()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH_LINE references undefined template: " + templateName);
+                    return;
+                }
+
+                auto pathIt = mPathTemplates.find(pathName);
+                if (pathIt == mPathTemplates.end() || pathIt->second.empty()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH_LINE references undefined or empty path template: " + pathName);
+                    return;
+                }
+
+                const std::vector<sf::Vector2f>& basePath = pathIt->second;
+                const sf::Vector2f baseStart(startX, startY);
+
+                for (int i = 0; i < count; ++i) {
+                    sf::Vector2f spawnPos(startX + stepX * static_cast<float>(i), startY + stepY * static_cast<float>(i));
+                    Enemy* enemy = game.spawnEnemy(enemyIt->second.type, spawnPos.x, spawnPos.y);
+                    if (!enemy) continue;
+
+                    enemy->setCombatConfig(enemyIt->second.combatConfig, true);
+                    enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+
+                    std::vector<sf::Vector2f> offsetPath;
+                    offsetPath.reserve(basePath.size());
+                    sf::Vector2f offset = spawnPos - baseStart;
+                    for (const auto& point : basePath) {
+                        offsetPath.push_back(point + offset);
+                    }
+
+                    bool useEase = (easeFlag == 1);
+                    bool useCurve = (easeFlag == 2);
+                    enemy->setWaypointPath(offsetPath, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), useEase, useCurve, curveTension);
                 }
             }});
         }
@@ -297,6 +420,10 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             std::string patternStr = "DOWN";
             std::string styleStr = "ORB";
             int damage = 1;
+            float enterSec = 0.8f;
+            float attackSec = 6.0f;
+            float retreatSpeedY = 240.f;
+            int retreatEnabled = 1;
 
             if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
                 !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
@@ -308,7 +435,20 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             Enemy::AttackPattern pattern = parseAttackPattern(patternStr);
             Bullet::Style style = parseBulletStyle(styleStr);
 
-            mEvents.push_back({sf::seconds(time), [type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage](Game& game) {
+            if (!(ss >> enterSec)) {
+                enterSec = 0.8f;
+            }
+            if (!(ss >> attackSec)) {
+                attackSec = 6.0f;
+            }
+            if (!(ss >> retreatSpeedY)) {
+                retreatSpeedY = 240.f;
+            }
+            if (!(ss >> retreatEnabled)) {
+                retreatEnabled = 1;
+            }
+
+            mEvents.push_back({sf::seconds(time), [type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, enterSec, attackSec, retreatSpeedY, retreatEnabled](Game& game) {
                 Enemy* enemy = game.spawnEnemy(type, x, y);
                 if (!enemy) return;
 
@@ -323,6 +463,14 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 config.bulletStyle = style;
                 config.shotDamage = std::max(1, damage);
                 enemy->setCombatConfig(config, true);
+
+                Enemy::StateMachineConfig smConfig;
+                smConfig.enterDuration = sf::seconds(std::max(0.f, enterSec));
+                smConfig.attackDuration = sf::seconds(std::max(0.01f, attackSec));
+                smConfig.retreatSpeedY = std::max(60.f, retreatSpeedY);
+                smConfig.enableRetreat = (retreatEnabled != 0);
+                smConfig.stopDuringAttack = (std::abs(moveSpeedY) < 0.0001f);
+                enemy->setStateMachineConfig(smConfig);
             }});
         }
         else if (command == "SPAWN_CUSTOM_PATH_USE") {
@@ -343,6 +491,10 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             int easeFlag = 0;
             std::string pathName;
             float curveTension = 0.f;
+            float enterSec = 0.8f;
+            float attackSec = 6.0f;
+            float retreatSpeedY = 240.f;
+            int retreatEnabled = 1;
 
             if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
                 !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
@@ -356,11 +508,24 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 curveTension = 0.f;
             }
 
+            if (!(ss >> enterSec)) {
+                enterSec = 0.8f;
+            }
+            if (!(ss >> attackSec)) {
+                attackSec = 6.0f;
+            }
+            if (!(ss >> retreatSpeedY)) {
+                retreatSpeedY = 240.f;
+            }
+            if (!(ss >> retreatEnabled)) {
+                retreatEnabled = 1;
+            }
+
             Enemy::Type type = parseEnemyType(typeStr);
             Enemy::AttackPattern pattern = parseAttackPattern(patternStr);
             Bullet::Style style = parseBulletStyle(styleStr);
 
-            mEvents.push_back({sf::seconds(time), [this, type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, enterSec, attackSec, retreatSpeedY, retreatEnabled, lineNo, warn](Game& game) {
                 Enemy* enemy = game.spawnEnemy(type, x, y);
                 if (!enemy) return;
 
@@ -375,6 +540,14 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 config.bulletStyle = style;
                 config.shotDamage = std::max(1, damage);
                 enemy->setCombatConfig(config, true);
+
+                Enemy::StateMachineConfig smConfig;
+                smConfig.enterDuration = sf::seconds(std::max(0.f, enterSec));
+                smConfig.attackDuration = sf::seconds(std::max(0.01f, attackSec));
+                smConfig.retreatSpeedY = std::max(60.f, retreatSpeedY);
+                smConfig.enableRetreat = (retreatEnabled != 0);
+                smConfig.stopDuringAttack = (std::abs(moveSpeedY) < 0.0001f);
+                enemy->setStateMachineConfig(smConfig);
 
                 auto it = mPathTemplates.find(pathName);
                 if (it != mPathTemplates.end() && !it->second.empty()) {

@@ -66,17 +66,24 @@ sudo apt-get install libsfml-dev
 - **关卡设计 (Stage)**: 简单的关卡流程和敌人生成 
 - **Boss 战**: 基础的 Boss 逻辑和符卡切换
 - **道具**: 敌人掉落道具（如P点、蓝点、符卡和残机）
+- **擦弹系统**: 近距离掠过敌弹可获得擦弹计数与连擦分数奖励
+- **敌机生命周期**: 普通敌人默认在攻击一段时间后停火并撤离，支持“全避不攻击”推进关卡
 
 ## 暂未实现
-1. **擦弹 (Graze)**: 当子弹掠过判定点附近时增加分数。
-2. **资源加载**: 使用 `sf::Texture` 和 `sf::Sprite` 替换目前的形状绘制，加载实际的角色和子弹图片。
-3. **音效和音乐**: 添加背景音乐和音效。
-4. **UI 界面**: 添加游戏菜单、暂停界面和游戏结束界面。
-5. **更多敌人类型**: 增加不同类型的敌人和更复杂的弹幕模式。
+1. **资源加载**: 使用 `sf::Texture` 和 `sf::Sprite` 替换目前的形状绘制，加载实际的角色和子弹图片。
+2. **音效和音乐**: 添加背景音乐和音效。
+3. **UI 界面**: 添加游戏菜单、暂停界面和游戏结束界面。
+4. **更多敌人类型**: 增加不同类型的敌人和更复杂的弹幕模式。
 
 ## 关卡脚本（Level）语法
 
+敌机设计约定（当前实现）：
+- `TYPE` 主要用于区分外观与判定尺寸。
+- 血量、移动、攻击节奏、弹型、进场/攻击/撤离状态机均可通过 `ENEMY_DEFINE` / `SPAWN_CUSTOM*` 自定义。
+
 完整参考见：`docs/LEVEL_SCRIPT_REFERENCE.md`
+
+扩展教程见：`docs/EXTENSION_GUIDE.md`（新增敌人类型/弹型/轨迹/脚本命令的修改入口与步骤）
 
 ### 快速时间语法
 
@@ -93,7 +100,7 @@ sudo apt-get install libsfml-dev
 
 - 敌机生成：`SPAWN`、`SPAWN_LINE`
 - 敌机参数化：`SPAWN_CUSTOM`、`SPAWN_CUSTOM_PATH_USE`
-- 敌机模板：`ENEMY_DEFINE`、`ENEMY_SPAWN`、`ENEMY_SPAWN_PATH`
+- 敌机模板：`ENEMY_DEFINE`、`ENEMY_SPAWN`、`ENEMY_SPAWN_LINE`、`ENEMY_SPAWN_PATH`、`ENEMY_SPAWN_PATH_LINE`
 - 路径：`PATH_DEFINE`、`SPAWN_PATH`、`SPAWN_PATH_USE`、`SPAWN_PATH_EASE`、`SPAWN_PATH_EASE_USE`、`SPAWN_PATH_CURVE`、`SPAWN_PATH_CURVE_USE`
 - 弹幕：`BARRAGE_FAN`、`BARRAGE_AIMED_FAN`、`BARRAGE_RING`
 - 持续发射器：`EMITTER_RING`、`EMITTER_AIMED_FAN`

@@ -41,6 +41,7 @@ struct BarrageEmitter {
 struct EnemyTemplate {
     Enemy::Type type = Enemy::Basic;
     Enemy::CombatConfig combatConfig;
+    Enemy::StateMachineConfig stateMachineConfig;
 };
 
 class LevelManager {
