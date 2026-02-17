@@ -3,6 +3,7 @@
 #include "Bullet.h"
 #include <vector>
 #include <functional>
+#include <string>
 
 class Enemy : public Entity {
 public:
@@ -65,8 +66,15 @@ public:
     void setAutoRetreat(sf::Time attackDuration, float leaveSpeed = 240.f, bool enabled = true);
     void disableAutoRetreat();
 
+    void forceRetreat();
+    void forceAttackState();
+
     void setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime = sf::Time::Zero, bool easeInOut = false, bool useCurve = false, float curveTension = 0.0f);
+    void setWaypointPathWithProfile(const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut = false, bool useCurve = false, float curveTension = 0.0f);
     void clearWaypointPath();
+
+    void setScriptTag(const std::string& tag);
+    const std::string& getScriptTag() const;
 
     bool isDestroyed() const;
     virtual void takeDamage(int damage);
@@ -115,6 +123,8 @@ protected:
     sf::Vector2f mWaypointSegmentTarget;
     sf::Time mWaypointSegmentDuration;
     sf::Time mWaypointSegmentElapsed;
+    std::vector<float> mWaypointSegmentSpeeds;
+    std::vector<float> mWaypointSegmentHoldsSec;
 
     // Shooting Configuration
     sf::Time mWaveInterval;   // Time between shooting waves (e.g. 2.0s)
@@ -131,4 +141,5 @@ protected:
     sf::Time mLifeTimer;
     sf::Time mAttackDuration;
     float mRetreatSpeed;
+    std::string mScriptTag;
 };

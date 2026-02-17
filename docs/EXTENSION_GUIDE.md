@@ -102,6 +102,32 @@
 ENEMY_SPAWN_PATH_LINE orbiter 3 140 -80 40 0 175 0 0.25 2 orbit_left_exit 0.12
 ```
 
+### 6.2 多段动作与速度管理（新增）
+
+当前已支持“路径几何”和“速度/停留剖面”分离：
+
+- 路径模板：`PATH_DEFINE`
+- 运动模板：`PATH_PROFILE_DEFINE`
+- 生成命令：`ENEMY_SPAWN_PATH_PROFILE` / `SPAWN_CUSTOM_PATH_PROFILE`
+
+建议：新关卡优先使用上述“路径 + 节奏模板”命令；`SPAWN_PATH*` 与 `SPAWN_CUSTOM_PATH_USE` 作为旧脚本兼容保留，不建议继续新增使用。
+
+示例：
+
+```txt
+PATH_DEFINE zigzag 120 120 260 180 420 120 300 260
+PATH_PROFILE_DEFINE zigzag_tempo 240 0.0 140 0.2 280 0.0
+
+ENEMY_SPAWN_PATH_PROFILE scout_side 120 -40 0 1 zigzag zigzag_tempo
+```
+
+含义：前段快进、中段减速停顿、后段再加速。
+
+补充规则：
+
+- 非循环路径（`loop=0`）执行期间会暂停自动撤离计时，保证多段编排完整播放。
+- 循环路径（`loop=1`）不会暂停撤离计时，避免敌机永久驻场。
+
 ---
 
 ## 7. 常见坑与排查
@@ -113,7 +139,37 @@ ENEMY_SPAWN_PATH_LINE orbiter 3 140 -80 40 0 175 0 0.25 2 orbit_left_exit 0.12
 
 ---
 
-## 8. 最小扩展示例
+## 8. 运行时编排命令（Tag 驱动）
+
+若你需要“先执行 A 路径，某时刻切到 B 路径/强制撤离”，可以：
+
+1. 在 `ENEMY_SPAWN*` 命令尾部追加 `tag`。
+2. 在后续时间点用运行时命令控制该组敌机。
+
+可用命令：
+
+- `ENEMY_FORCE_RETREAT tag`
+- `ENEMY_FORCE_ATTACK tag`
+- `ENEMY_SWITCH_PATH tag pathSpeed loop holdSec easeFlag pathName [curveTension]`
+- `ENEMY_SWITCH_PATH_PROFILE tag loop easeFlag pathName profileName [curveTension]`
+
+示例：
+
+```txt
+ENEMY_SPAWN_PATH diver_fast -40 110 230 0 0.10 2 side_left_dive 0.35 diver_left_grp
+
+TIME 41.2
+ENEMY_SWITCH_PATH_PROFILE diver_left_grp 0 1 cross_l orbit_swing 0.0
+
+TIME 42.0
+ENEMY_FORCE_RETREAT diver_left_grp
+```
+
+这套流程可实现“路径 A -> 路径 B -> 强制撤离”的三段编排。
+
+---
+
+## 9. 最小扩展示例
 
 ```txt
 # 新模板：高速短驻留突击机

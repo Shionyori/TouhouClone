@@ -44,6 +44,11 @@ struct EnemyTemplate {
     Enemy::StateMachineConfig stateMachineConfig;
 };
 
+struct PathMotionProfileTemplate {
+    std::vector<float> segmentSpeeds;
+    std::vector<float> segmentHoldsSec;
+};
+
 class LevelManager {
 public:
     LevelManager(Game& game);
@@ -57,6 +62,7 @@ private:
     std::vector<LevelEvent> mEvents;
     std::vector<BarrageEmitter> mEmitters;
     std::unordered_map<std::string, std::vector<sf::Vector2f>> mPathTemplates;
+    std::unordered_map<std::string, PathMotionProfileTemplate> mPathMotionProfiles;
     std::unordered_map<std::string, EnemyTemplate> mEnemyTemplates;
     sf::Time mCurrentTime;
     int mCurrentEventIndex;

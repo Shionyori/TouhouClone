@@ -2,6 +2,7 @@
 #include <SFML/Graphics.hpp>
 #include <vector>
 #include <memory>
+#include <string>
 #include "Player.h"
 #include "Bullet.h"
 #include "Enemy.h"
@@ -24,6 +25,11 @@ public:
     void fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
     void fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees = 0.f, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
     sf::Vector2f getPlayerPosition() const;
+
+    std::size_t forceEnemiesRetreatByTag(const std::string& tag);
+    std::size_t forceEnemiesAttackByTag(const std::string& tag);
+    std::size_t switchEnemiesPathByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut = false, bool useCurve = false, float curveTension = 0.f);
+    std::size_t switchEnemiesPathProfileByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut = false, bool useCurve = false, float curveTension = 0.f);
 
 private:
     void processEvents();

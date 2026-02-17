@@ -44,6 +44,13 @@ std::vector<sf::Vector2f> buildCurveSamples(const std::vector<sf::Vector2f>& way
 
     return sampled;
 }
+
+float getProfileValueOrDefault(const std::vector<float>& values, std::size_t index, float defaultValue) {
+    if (index < values.size()) {
+        return values[index];
+    }
+    return defaultValue;
+}
 }
 
 Enemy::Enemy(Type type, float x, float y)
@@ -85,6 +92,7 @@ Enemy::Enemy(Type type, float x, float y)
 , mLifeTimer(sf::Time::Zero)
 , mAttackDuration(sf::seconds(8.0f))
 , mRetreatSpeed(240.f)
+, mScriptTag("")
 {
     setPosition(x, y);
     
@@ -141,9 +149,9 @@ Enemy::Enemy(Type type, float x, float y)
 }
 
 void Enemy::update(sf::Time deltaTime) {
-    mStateTimer += deltaTime;
-
     if (mState == Entering) {
+        mStateTimer += deltaTime;
+
         if (!mUseWaypointPath) {
             setVelocity(0.f, mMoveSpeedY);
         }
@@ -157,6 +165,11 @@ void Enemy::update(sf::Time deltaTime) {
             }
         }
     } else if (mState == Hovering) {
+        const bool pauseRetreatTimerForChoreography = (mUseWaypointPath && !mWaypointLoop);
+        if (!pauseRetreatTimerForChoreography) {
+            mStateTimer += deltaTime;
+        }
+
         if (mAutoRetreatEnabled && mStateMachineConfig.enableRetreat && !mRetreatTriggered && mStateTimer >= mStateMachineConfig.attackDuration) {
             mRetreatTriggered = true;
             mCanAttack = false;
@@ -193,7 +206,8 @@ void Enemy::update(sf::Time deltaTime) {
                 mWaypointSegmentTarget = mWaypointPath[mCurrentWaypointIndex];
                 sf::Vector2f delta = mWaypointSegmentTarget - mWaypointSegmentStart;
                 float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y);
-                float duration = distance / std::max(1.f, mWaypointSpeed);
+                float segmentSpeed = std::max(10.f, getProfileValueOrDefault(mWaypointSegmentSpeeds, mCurrentWaypointIndex, mWaypointSpeed));
+                float duration = distance / std::max(1.f, segmentSpeed);
                 mWaypointSegmentDuration = sf::seconds(std::max(0.01f, duration));
                 mWaypointSegmentElapsed = sf::Time::Zero;
                 mWaypointSegmentActive = true;
@@ -212,9 +226,12 @@ void Enemy::update(sf::Time deltaTime) {
             if (t >= 1.f) {
                 setPosition(mWaypointSegmentTarget);
                 mWaypointSegmentActive = false;
-                if (mWaypointHoldTime > sf::Time::Zero) {
+                float segmentHoldSec = std::max(0.f, getProfileValueOrDefault(mWaypointSegmentHoldsSec, mCurrentWaypointIndex, mWaypointHoldTime.asSeconds()));
+                sf::Time activeHoldTime = sf::seconds(segmentHoldSec);
+                if (activeHoldTime > sf::Time::Zero) {
                     mWaypointHolding = true;
                     mWaypointHoldTimer = sf::Time::Zero;
+                    mWaypointHoldTime = activeHoldTime;
                 } else {
                     mWaypointHolding = false;
                     mWaypointHoldTimer = sf::Time::Zero;
@@ -237,7 +254,8 @@ void Enemy::update(sf::Time deltaTime) {
             sf::Vector2f delta = mWaypointSegmentTarget - mWaypointSegmentStart;
             float len = std::sqrt(delta.x * delta.x + delta.y * delta.y);
             if (len > 0.0001f) {
-                setVelocity((delta / len) * mWaypointSpeed);
+                float segmentSpeed = std::max(10.f, getProfileValueOrDefault(mWaypointSegmentSpeeds, mCurrentWaypointIndex, mWaypointSpeed));
+                setVelocity((delta / len) * segmentSpeed);
             } else {
                 setVelocity(0.f, 0.f);
             }
@@ -428,10 +446,27 @@ void Enemy::setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float sp
     mWaypointHolding = false;
     mWaypointSegmentActive = false;
     mWaypointSegmentElapsed = sf::Time::Zero;
+    mWaypointSegmentSpeeds.clear();
+    mWaypointSegmentHoldsSec.clear();
     mState = Hovering;
+    mStateTimer = sf::Time::Zero;
+    mCanAttack = true;
     mHasAttacked = false;
     mBurstShotsLeft = 0;
     mFireTimer = sf::seconds(0.2f);
+}
+
+void Enemy::setWaypointPathWithProfile(const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut, bool useCurve, float curveTension) {
+    if (waypoints.empty()) return;
+
+    float fallbackSpeed = 160.f;
+    if (!segmentSpeeds.empty()) {
+        fallbackSpeed = std::max(10.f, segmentSpeeds.front());
+    }
+
+    setWaypointPath(waypoints, fallbackSpeed, loop, sf::Time::Zero, easeInOut, useCurve, curveTension);
+    mWaypointSegmentSpeeds = segmentSpeeds;
+    mWaypointSegmentHoldsSec = segmentHoldsSec;
 }
 
 void Enemy::clearWaypointPath() {
@@ -442,6 +477,8 @@ void Enemy::clearWaypointPath() {
     mWaypointHolding = false;
     mWaypointSegmentActive = false;
     mWaypointSegmentElapsed = sf::Time::Zero;
+    mWaypointSegmentSpeeds.clear();
+    mWaypointSegmentHoldsSec.clear();
 }
 
 void Enemy::setAutoRetreat(sf::Time attackDuration, float leaveSpeed, bool enabled) {
@@ -459,6 +496,36 @@ void Enemy::setAutoRetreat(sf::Time attackDuration, float leaveSpeed, bool enabl
 
 void Enemy::disableAutoRetreat() {
     setAutoRetreat(sf::seconds(8.0f), mRetreatSpeed, false);
+}
+
+void Enemy::forceRetreat() {
+    mRetreatTriggered = true;
+    mCanAttack = false;
+    clearWaypointPath();
+    mState = Leaving;
+    mStateTimer = sf::Time::Zero;
+    mBurstShotsLeft = 0;
+    mFireTimer = sf::Time::Zero;
+    setVelocity(0.f, std::max(120.f, mRetreatSpeed));
+}
+
+void Enemy::forceAttackState() {
+    mState = Hovering;
+    mStateTimer = sf::Time::Zero;
+    mRetreatTriggered = false;
+    mCanAttack = true;
+    mBurstShotsLeft = 0;
+    if (mStateMachineConfig.stopDuringAttack && !mUseWaypointPath) {
+        setVelocity(0.f, 0.f);
+    }
+}
+
+void Enemy::setScriptTag(const std::string& tag) {
+    mScriptTag = tag;
+}
+
+const std::string& Enemy::getScriptTag() const {
+    return mScriptTag;
 }
 
 void Enemy::setStateMachineConfig(const StateMachineConfig& config) {

@@ -20,6 +20,7 @@ void LevelManager::loadLevel(int levelNumber) {
     mEvents.clear();
     mEmitters.clear();
     mPathTemplates.clear();
+    mPathMotionProfiles.clear();
     mEnemyTemplates.clear();
     mCurrentTime = sf::Time::Zero;
     mCurrentEventIndex = 0;
@@ -90,6 +91,7 @@ void LevelManager::reset() {
     mCurrentEventIndex = 0;
     mEmitters.clear();
     mPathTemplates.clear();
+    mPathMotionProfiles.clear();
     mEnemyTemplates.clear();
     for (auto& event : mEvents) {
         event.executed = false;
@@ -186,6 +188,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
         };
 
         if (command == "SPAWN") {
+            warn(lineNo, "SPAWN is deprecated, prefer ENEMY_DEFINE + ENEMY_SPAWN.");
             std::string typeStr;
             float x = 0.f, y = 0.f;
             if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y")) return;
@@ -255,9 +258,13 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
         else if (command == "ENEMY_SPAWN") {
             std::string templateName;
             float x = 0.f, y = 0.f;
+            std::string tag;
             if (!parseRequiredString(templateName, "templateName") || !parseRequired(x, "x") || !parseRequired(y, "y")) return;
+            if (!(ss >> tag)) {
+                tag.clear();
+            }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, tag, lineNo, warn](Game& game) {
                 auto it = mEnemyTemplates.find(templateName);
                 if (it == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN references undefined template: " + templateName);
@@ -268,6 +275,9 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 if (enemy) {
                     enemy->setCombatConfig(it->second.combatConfig, true);
                     enemy->setStateMachineConfig(it->second.stateMachineConfig);
+                    if (!tag.empty()) {
+                        enemy->setScriptTag(tag);
+                    }
                 }
             }});
         }
@@ -278,15 +288,19 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             float startY = 0.f;
             float stepX = 0.f;
             float stepY = 0.f;
+            std::string tag;
             if (!parseRequiredString(templateName, "templateName") || !parseRequiredInt(count, "count") || !parseRequired(startX, "startX") ||
                 !parseRequired(startY, "startY") || !parseRequired(stepX, "stepX") || !parseRequired(stepY, "stepY")) return;
+            if (!(ss >> tag)) {
+                tag.clear();
+            }
 
             if (count <= 0) {
                 warn(lineNo, "ENEMY_SPAWN_LINE requires count > 0");
                 return;
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, tag, lineNo, warn](Game& game) {
                 auto it = mEnemyTemplates.find(templateName);
                 if (it == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_LINE references undefined template: " + templateName);
@@ -300,6 +314,9 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                     if (!enemy) continue;
                     enemy->setCombatConfig(it->second.combatConfig, true);
                     enemy->setStateMachineConfig(it->second.stateMachineConfig);
+                    if (!tag.empty()) {
+                        enemy->setScriptTag(tag);
+                    }
                 }
             }});
         }
@@ -312,6 +329,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             int easeFlag = 0;
             std::string pathName;
             float curveTension = 0.f;
+            std::string tag;
             if (!parseRequiredString(templateName, "templateName") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
                 !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequired(holdSec, "holdSec") ||
                 !parseRequiredInt(easeFlag, "easeFlag") || !parseRequiredString(pathName, "pathName")) return;
@@ -319,8 +337,11 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             if (!(ss >> curveTension)) {
                 curveTension = 0.f;
             }
+            if (!(ss >> tag)) {
+                tag.clear();
+            }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, tag, lineNo, warn](Game& game) {
                 auto enemyIt = mEnemyTemplates.find(templateName);
                 if (enemyIt == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_PATH references undefined template: " + templateName);
@@ -337,6 +358,9 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 if (enemy) {
                     enemy->setCombatConfig(enemyIt->second.combatConfig, true);
                     enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+                    if (!tag.empty()) {
+                        enemy->setScriptTag(tag);
+                    }
                     bool useEase = (easeFlag == 1);
                     bool useCurve = (easeFlag == 2);
                     enemy->setWaypointPath(pathIt->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), useEase, useCurve, curveTension);
@@ -354,6 +378,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             int easeFlag = 0;
             std::string pathName;
             float curveTension = 0.f;
+            std::string tag;
 
             if (!parseRequiredString(templateName, "templateName") || !parseRequiredInt(count, "count") ||
                 !parseRequired(startX, "startX") || !parseRequired(startY, "startY") ||
@@ -365,13 +390,16 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             if (!(ss >> curveTension)) {
                 curveTension = 0.f;
             }
+            if (!(ss >> tag)) {
+                tag.clear();
+            }
 
             if (count <= 0) {
                 warn(lineNo, "ENEMY_SPAWN_PATH_LINE requires count > 0");
                 return;
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, tag, lineNo, warn](Game& game) {
                 auto enemyIt = mEnemyTemplates.find(templateName);
                 if (enemyIt == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_PATH_LINE references undefined template: " + templateName);
@@ -394,6 +422,9 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
                     enemy->setCombatConfig(enemyIt->second.combatConfig, true);
                     enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+                    if (!tag.empty()) {
+                        enemy->setScriptTag(tag);
+                    }
 
                     std::vector<sf::Vector2f> offsetPath;
                     offsetPath.reserve(basePath.size());
@@ -474,6 +505,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_CUSTOM_PATH_USE") {
+            warn(lineNo, "SPAWN_CUSTOM_PATH_USE is deprecated, prefer SPAWN_CUSTOM_PATH_PROFILE.");
             std::string typeStr;
             float x = 0.f, y = 0.f;
             int hp = 1;
@@ -575,7 +607,248 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 warn(lineNo, "PATH_DEFINE requires at least one waypoint pair.");
             }
         }
+        else if (command == "PATH_PROFILE_DEFINE") {
+            std::string profileName;
+            if (!parseRequiredString(profileName, "profileName")) return;
+
+            PathMotionProfileTemplate profile;
+            float speed = 0.f;
+            float holdSec = 0.f;
+            while (ss >> speed >> holdSec) {
+                profile.segmentSpeeds.push_back(std::max(10.f, speed));
+                profile.segmentHoldsSec.push_back(std::max(0.f, holdSec));
+            }
+
+            if (profile.segmentSpeeds.empty()) {
+                warn(lineNo, "PATH_PROFILE_DEFINE requires at least one (speed, holdSec) pair.");
+                return;
+            }
+
+            mPathMotionProfiles[profileName] = profile;
+        }
+        else if (command == "ENEMY_SPAWN_PATH_PROFILE") {
+            std::string templateName;
+            float x = 0.f;
+            float y = 0.f;
+            int loopFlag = 0;
+            int easeFlag = 0;
+            std::string pathName;
+            std::string profileName;
+            float curveTension = 0.f;
+            std::string tag;
+
+            if (!parseRequiredString(templateName, "templateName") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequiredInt(loopFlag, "loopFlag") || !parseRequiredInt(easeFlag, "easeFlag") ||
+                !parseRequiredString(pathName, "pathName") || !parseRequiredString(profileName, "profileName")) return;
+
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+            if (!(ss >> tag)) {
+                tag.clear();
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, loopFlag, easeFlag, pathName, profileName, curveTension, tag, lineNo, warn](Game& game) {
+                auto enemyIt = mEnemyTemplates.find(templateName);
+                if (enemyIt == mEnemyTemplates.end()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH_PROFILE references undefined template: " + templateName);
+                    return;
+                }
+
+                auto pathIt = mPathTemplates.find(pathName);
+                if (pathIt == mPathTemplates.end() || pathIt->second.empty()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH_PROFILE references undefined or empty path template: " + pathName);
+                    return;
+                }
+
+                auto profileIt = mPathMotionProfiles.find(profileName);
+                if (profileIt == mPathMotionProfiles.end() || profileIt->second.segmentSpeeds.empty()) {
+                    warn(lineNo, "ENEMY_SPAWN_PATH_PROFILE references undefined or empty path profile: " + profileName);
+                    return;
+                }
+
+                Enemy* enemy = game.spawnEnemy(enemyIt->second.type, x, y);
+                if (!enemy) return;
+
+                enemy->setCombatConfig(enemyIt->second.combatConfig, true);
+                enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+                if (!tag.empty()) {
+                    enemy->setScriptTag(tag);
+                }
+
+                bool useEase = (easeFlag == 1);
+                bool useCurve = (easeFlag == 2);
+                enemy->setWaypointPathWithProfile(pathIt->second, profileIt->second.segmentSpeeds, profileIt->second.segmentHoldsSec, loopFlag != 0, useEase, useCurve, curveTension);
+            }});
+        }
+        else if (command == "ENEMY_FORCE_RETREAT") {
+            std::string tag;
+            if (!parseRequiredString(tag, "tag")) return;
+
+            mEvents.push_back({sf::seconds(time), [tag](Game& game) {
+                game.forceEnemiesRetreatByTag(tag);
+            }});
+        }
+        else if (command == "ENEMY_FORCE_ATTACK") {
+            std::string tag;
+            if (!parseRequiredString(tag, "tag")) return;
+
+            mEvents.push_back({sf::seconds(time), [tag](Game& game) {
+                game.forceEnemiesAttackByTag(tag);
+            }});
+        }
+        else if (command == "ENEMY_SWITCH_PATH") {
+            std::string tag;
+            float pathSpeed = 160.f;
+            int loopFlag = 0;
+            float holdSec = 0.f;
+            int easeFlag = 0;
+            std::string pathName;
+            float curveTension = 0.f;
+            if (!parseRequiredString(tag, "tag") || !parseRequired(pathSpeed, "pathSpeed") || !parseRequiredInt(loopFlag, "loopFlag") ||
+                !parseRequired(holdSec, "holdSec") || !parseRequiredInt(easeFlag, "easeFlag") || !parseRequiredString(pathName, "pathName")) return;
+
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, tag, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, lineNo, warn](Game& game) {
+                auto pathIt = mPathTemplates.find(pathName);
+                if (pathIt == mPathTemplates.end() || pathIt->second.empty()) {
+                    warn(lineNo, "ENEMY_SWITCH_PATH references undefined or empty path template: " + pathName);
+                    return;
+                }
+
+                bool useEase = (easeFlag == 1);
+                bool useCurve = (easeFlag == 2);
+                game.switchEnemiesPathByTag(tag, pathIt->second, pathSpeed, loopFlag != 0, sf::seconds(std::max(0.f, holdSec)), useEase, useCurve, curveTension);
+            }});
+        }
+        else if (command == "ENEMY_SWITCH_PATH_PROFILE") {
+            std::string tag;
+            int loopFlag = 0;
+            int easeFlag = 0;
+            std::string pathName;
+            std::string profileName;
+            float curveTension = 0.f;
+            if (!parseRequiredString(tag, "tag") || !parseRequiredInt(loopFlag, "loopFlag") || !parseRequiredInt(easeFlag, "easeFlag") ||
+                !parseRequiredString(pathName, "pathName") || !parseRequiredString(profileName, "profileName")) return;
+
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, tag, loopFlag, easeFlag, pathName, profileName, curveTension, lineNo, warn](Game& game) {
+                auto pathIt = mPathTemplates.find(pathName);
+                if (pathIt == mPathTemplates.end() || pathIt->second.empty()) {
+                    warn(lineNo, "ENEMY_SWITCH_PATH_PROFILE references undefined or empty path template: " + pathName);
+                    return;
+                }
+
+                auto profileIt = mPathMotionProfiles.find(profileName);
+                if (profileIt == mPathMotionProfiles.end() || profileIt->second.segmentSpeeds.empty()) {
+                    warn(lineNo, "ENEMY_SWITCH_PATH_PROFILE references undefined or empty path profile: " + profileName);
+                    return;
+                }
+
+                bool useEase = (easeFlag == 1);
+                bool useCurve = (easeFlag == 2);
+                game.switchEnemiesPathProfileByTag(tag, pathIt->second, profileIt->second.segmentSpeeds, profileIt->second.segmentHoldsSec, loopFlag != 0, useEase, useCurve, curveTension);
+            }});
+        }
+        else if (command == "SPAWN_CUSTOM_PATH_PROFILE") {
+            std::string typeStr;
+            float x = 0.f, y = 0.f;
+            int hp = 1;
+            float moveSpeedY = 100.f;
+            float waveIntervalSec = 2.f;
+            int shotsPerBurst = 1;
+            float burstIntervalSec = 0.2f;
+            float bulletSpeed = 200.f;
+            std::string patternStr = "DOWN";
+            std::string styleStr = "ORB";
+            int damage = 1;
+            int loopFlag = 0;
+            int easeFlag = 0;
+            std::string pathName;
+            std::string profileName;
+            float curveTension = 0.f;
+            float enterSec = 0.8f;
+            float attackSec = 6.0f;
+            float retreatSpeedY = 240.f;
+            int retreatEnabled = 1;
+
+            if (!parseRequiredString(typeStr, "type") || !parseRequired(x, "x") || !parseRequired(y, "y") ||
+                !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY") || !parseRequired(waveIntervalSec, "waveIntervalSec") ||
+                !parseRequiredInt(shotsPerBurst, "shotsPerBurst") || !parseRequired(burstIntervalSec, "burstIntervalSec") ||
+                !parseRequired(bulletSpeed, "bulletSpeed") || !parseRequiredString(patternStr, "attackPattern") ||
+                !parseRequiredString(styleStr, "bulletStyle") || !parseRequiredInt(damage, "damage") ||
+                !parseRequiredInt(loopFlag, "loopFlag") || !parseRequiredInt(easeFlag, "easeFlag") ||
+                !parseRequiredString(pathName, "pathName") || !parseRequiredString(profileName, "profileName")) return;
+
+            if (!(ss >> curveTension)) {
+                curveTension = 0.f;
+            }
+            if (!(ss >> enterSec)) {
+                enterSec = 0.8f;
+            }
+            if (!(ss >> attackSec)) {
+                attackSec = 6.0f;
+            }
+            if (!(ss >> retreatSpeedY)) {
+                retreatSpeedY = 240.f;
+            }
+            if (!(ss >> retreatEnabled)) {
+                retreatEnabled = 1;
+            }
+
+            Enemy::Type type = parseEnemyType(typeStr);
+            Enemy::AttackPattern pattern = parseAttackPattern(patternStr);
+            Bullet::Style style = parseBulletStyle(styleStr);
+
+            mEvents.push_back({sf::seconds(time), [this, type, x, y, hp, moveSpeedY, waveIntervalSec, shotsPerBurst, burstIntervalSec, bulletSpeed, pattern, style, damage, loopFlag, easeFlag, pathName, profileName, curveTension, enterSec, attackSec, retreatSpeedY, retreatEnabled, lineNo, warn](Game& game) {
+                auto pathIt = mPathTemplates.find(pathName);
+                if (pathIt == mPathTemplates.end() || pathIt->second.empty()) {
+                    warn(lineNo, "SPAWN_CUSTOM_PATH_PROFILE references undefined or empty path template: " + pathName);
+                    return;
+                }
+
+                auto profileIt = mPathMotionProfiles.find(profileName);
+                if (profileIt == mPathMotionProfiles.end() || profileIt->second.segmentSpeeds.empty()) {
+                    warn(lineNo, "SPAWN_CUSTOM_PATH_PROFILE references undefined or empty path profile: " + profileName);
+                    return;
+                }
+
+                Enemy* enemy = game.spawnEnemy(type, x, y);
+                if (!enemy) return;
+
+                Enemy::CombatConfig config;
+                config.hitpoints = std::max(1, hp);
+                config.moveSpeedY = moveSpeedY;
+                config.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
+                config.shotsPerBurst = std::max(1, shotsPerBurst);
+                config.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
+                config.bulletSpeed = std::max(10.f, bulletSpeed);
+                config.attackPattern = pattern;
+                config.bulletStyle = style;
+                config.shotDamage = std::max(1, damage);
+                enemy->setCombatConfig(config, true);
+
+                Enemy::StateMachineConfig smConfig;
+                smConfig.enterDuration = sf::seconds(std::max(0.f, enterSec));
+                smConfig.attackDuration = sf::seconds(std::max(0.01f, attackSec));
+                smConfig.retreatSpeedY = std::max(60.f, retreatSpeedY);
+                smConfig.enableRetreat = (retreatEnabled != 0);
+                smConfig.stopDuringAttack = (std::abs(moveSpeedY) < 0.0001f);
+                enemy->setStateMachineConfig(smConfig);
+
+                bool useEase = (easeFlag == 1);
+                bool useCurve = (easeFlag == 2);
+                enemy->setWaypointPathWithProfile(pathIt->second, profileIt->second.segmentSpeeds, profileIt->second.segmentHoldsSec, loopFlag != 0, useEase, useCurve, curveTension);
+            }});
+        }
         else if (command == "SPAWN_PATH") {
+            warn(lineNo, "SPAWN_PATH is legacy, prefer ENEMY_SPAWN_PATH or ENEMY_SPAWN_PATH_PROFILE.");
             std::string typeStr;
             float x = 0.f;
             float y = 0.f;
@@ -605,6 +878,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_PATH_USE") {
+            warn(lineNo, "SPAWN_PATH_USE is legacy, prefer ENEMY_SPAWN_PATH or ENEMY_SPAWN_PATH_PROFILE.");
             std::string typeStr;
             float x = 0.f;
             float y = 0.f;
@@ -628,6 +902,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_PATH_EASE") {
+            warn(lineNo, "SPAWN_PATH_EASE is legacy, prefer ENEMY_SPAWN_PATH with easeFlag=1.");
             std::string typeStr;
             float x = 0.f;
             float y = 0.f;
@@ -657,6 +932,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_PATH_EASE_USE") {
+            warn(lineNo, "SPAWN_PATH_EASE_USE is legacy, prefer ENEMY_SPAWN_PATH with easeFlag=1.");
             std::string typeStr;
             float x = 0.f;
             float y = 0.f;
@@ -680,6 +956,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_PATH_CURVE") {
+            warn(lineNo, "SPAWN_PATH_CURVE is legacy, prefer ENEMY_SPAWN_PATH with easeFlag=2.");
             std::string typeStr;
             float x = 0.f;
             float y = 0.f;
@@ -714,6 +991,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_PATH_CURVE_USE") {
+            warn(lineNo, "SPAWN_PATH_CURVE_USE is legacy, prefer ENEMY_SPAWN_PATH with easeFlag=2.");
             std::string typeStr;
             float x = 0.f;
             float y = 0.f;
@@ -742,6 +1020,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "SPAWN_LINE") {
+            warn(lineNo, "SPAWN_LINE is deprecated, prefer ENEMY_DEFINE + ENEMY_SPAWN_LINE.");
             std::string typeStr;
             int count = 0;
             float startX = 0.f;

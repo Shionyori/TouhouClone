@@ -1060,3 +1060,55 @@ void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target
 sf::Vector2f Game::getPlayerPosition() const {
     return mPlayer ? mPlayer->getPosition() : sf::Vector2f(300.f, 700.f);
 }
+
+std::size_t Game::forceEnemiesRetreatByTag(const std::string& tag) {
+    if (tag.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        enemy->forceRetreat();
+        ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::forceEnemiesAttackByTag(const std::string& tag) {
+    if (tag.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        enemy->forceAttackState();
+        ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::switchEnemiesPathByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut, bool useCurve, float curveTension) {
+    if (tag.empty() || waypoints.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        enemy->setWaypointPath(waypoints, speed, loop, holdTime, easeInOut, useCurve, curveTension);
+        ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::switchEnemiesPathProfileByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut, bool useCurve, float curveTension) {
+    if (tag.empty() || waypoints.empty() || segmentSpeeds.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        enemy->setWaypointPathWithProfile(waypoints, segmentSpeeds, segmentHoldsSec, loop, easeInOut, useCurve, curveTension);
+        ++affected;
+    }
+    return affected;
+}
