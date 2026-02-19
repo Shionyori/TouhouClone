@@ -24,57 +24,87 @@ PATH_PROFILE_DEFINE orbit_swing 220 0.00 150 0.20 240 0.00
 PATH_PROFILE_DEFINE cross_sniper 200 0.12 205 0.12 210 0.12
 PATH_PROFILE_DEFINE cross_elite 170 0.20
 
+# Emitter templates
+EMITTER_DEFINE em_scout_side   DOWN    1.20 2 0.20 210 ORB     1
+EMITTER_DEFINE em_sniper_side  AIMED   0.95 2 0.16 260 NEEDLE  1
+EMITTER_DEFINE em_orbiter      SPREAD3 0.80 2 0.14 220 DIAMOND 1
+EMITTER_DEFINE em_diver_fast   AIMED   0.65 3 0.10 280 NEEDLE  1
+EMITTER_DEFINE em_elite_ring   SPIRAL4 0.15 1 0.00 180 RING    1
+EMITTER_DEFINE em_lane_basic   DOWN    1.10 2 0.18 215 ORB     1
+EMITTER_DEFINE em_arc_runner   DOWN    0.90 2 0.16 220 ORB     1
+EMITTER_DEFINE em_heavy_tank   SPREAD3 1.35 3 0.22 190 DIAMOND 2
+EMITTER_DEFINE em_pulse_orbit_aimed AIMED 1.00 5 0.00 220 ORB 1
+EMITTER_DEFINE em_pulse_arc_ring RING8 1.00 1 0.00 175 RING 1 0 12 18
+EMITTER_DEFINE em_pulse_diver_aimed AIMED 1.00 7 0.00 260 NEEDLE 2
+EMITTER_DEFINE em_pulse_elite_ring RING8 1.00 1 0.00 190 RING 1 0 14 10
+EMITTER_DEFINE em_pulse_elite_aimed AIMED 1.00 9 0.00 275 NEEDLE 2
+EMITTER_DEFINE em_fire_scout_fan FIXED_FAN 1.00 7 0.00 210 ORB 1 60 300 700
+EMITTER_DEFINE em_fire_sniper_ring RING8 1.00 1 0.00 170 RING 1 0 300 700 10 0
+EMITTER_DEFINE em_fire_orbit_aimed_fan AIMED_FAN 1.00 9 0.00 250 NEEDLE 1 52
+EMITTER_DEFINE em_fire_arc_fan FIXED_FAN 1.00 11 0.00 235 DIAMOND 1 78 300 700
+EMITTER_DEFINE em_fire_tank_ring RING8 1.00 1 0.00 190 RING 1 0 300 700 14 0
+EMITTER_DEFINE em_fire_elite_fan FIXED_FAN 1.00 13 0.00 250 ORB 2 84 300 700
+
 # Enemy templates
-ENEMY_DEFINE scout_side      BASIC  7   0 1.20 2 0.20 210 DOWN    ORB     1 0.70 5.80 240 1
-ENEMY_DEFINE sniper_side     SNIPER 9   0 0.95 2 0.16 260 AIMED   NEEDLE  1 0.85 6.40 260 1
-ENEMY_DEFINE orbiter         BASIC  10  0 0.80 2 0.14 220 SPREAD3 DIAMOND 1 0.75 7.20 230 1
-ENEMY_DEFINE diver_fast      SNIPER 8   0 0.65 3 0.10 280 AIMED   NEEDLE  1 0.55 4.60 300 1
-ENEMY_DEFINE elite_ring      ELITE  70  0 0.15 1 0.00 180 SPIRAL4 RING    1 1.00 8.00 220 1
-ENEMY_DEFINE lane_basic      BASIC  8   0 1.10 2 0.18 215 DOWN    ORB     1 0.70 5.20 250 1
-ENEMY_DEFINE arc_runner      BASIC  8   0 0.90 2 0.16 220 DOWN    ORB     1 0.70 5.50 250 1
-ENEMY_DEFINE heavy_tank      TANK   45  0 1.35 3 0.22 190 SPREAD3 DIAMOND 2 1.00 7.80 210 1
+ENEMY_MODEL_DEFINE scout_side BASIC  7   0 0.70 5.80 240 1
+ENEMY_MODEL_DEFINE sniper_side SNIPER 9  0 0.85 6.40 260 1
+ENEMY_MODEL_DEFINE orbiter BASIC 10 0 0.75 7.20 230 1
+ENEMY_MODEL_DEFINE diver_fast SNIPER 8 0 0.55 4.60 300 1
+ENEMY_MODEL_DEFINE elite_ring ELITE 70 0 1.00 8.00 220 1
+ENEMY_MODEL_DEFINE lane_basic BASIC 8 0 0.70 5.20 250 1
+ENEMY_MODEL_DEFINE arc_runner BASIC 8 0 0.70 5.50 250 1
+ENEMY_MODEL_DEFINE heavy_tank TANK 45 0 1.00 7.80 210 1
+
+ENEMY_TEMPLATE_BIND_EMITTER scout_side em_scout_side
+ENEMY_TEMPLATE_BIND_EMITTER sniper_side em_sniper_side
+ENEMY_TEMPLATE_BIND_EMITTER orbiter em_orbiter
+ENEMY_TEMPLATE_BIND_EMITTER diver_fast em_diver_fast
+ENEMY_TEMPLATE_BIND_EMITTER elite_ring em_elite_ring
+ENEMY_TEMPLATE_BIND_EMITTER lane_basic em_lane_basic
+ENEMY_TEMPLATE_BIND_EMITTER arc_runner em_arc_runner
+ENEMY_TEMPLATE_BIND_EMITTER heavy_tank em_heavy_tank
 
 # ------------------------
 # Phase A (0s - 14s): warm-up / side lanes
 # ------------------------
 TIME 1.0
-ENEMY_SPAWN_PATH scout_side -40 80 170 0 0.15 2 side_left_s 0.20
-+0.40 ENEMY_SPAWN_PATH scout_side 640 80 170 0 0.15 2 side_right_s 0.20
-+0.40 ENEMY_SPAWN_PATH scout_side -40 40 180 0 0.15 2 side_left_s 0.20
-+0.40 ENEMY_SPAWN_PATH scout_side 640 40 180 0 0.15 2 side_right_s 0.20
+ENEMY_SPAWN_PATH scout_side -40 80 170 0 0.15 2 side_left_s 0.20 phaseA_scout
++0.40 ENEMY_SPAWN_PATH scout_side 640 80 170 0 0.15 2 side_right_s 0.20 phaseA_scout
++0.40 ENEMY_SPAWN_PATH scout_side -40 40 180 0 0.15 2 side_left_s 0.20 phaseA_scout
++0.40 ENEMY_SPAWN_PATH scout_side 640 40 180 0 0.15 2 side_right_s 0.20 phaseA_scout
 
 TIME 4.8
-ENEMY_SPAWN_LINE lane_basic 6 130 -30 70 0
-+0.30 BARRAGE_FAN 300 130 300 700 7 60 210 ORB 1 5.0
+ENEMY_SPAWN_LINE lane_basic 6 130 -30 70 0 phaseA_scout
++0.30 ENEMY_FIRE_EMITTER phaseA_scout em_fire_scout_fan
 
 TIME 7.5
-ENEMY_SPAWN_PATH sniper_side -50 120 200 0 0.20 2 side_left_dive 0.28
-+0.45 ENEMY_SPAWN_PATH sniper_side 650 120 200 0 0.20 2 side_right_dive 0.28
-+0.45 ENEMY_SPAWN_PATH sniper_side -50 70 210 0 0.20 2 side_left_dive 0.28
-+0.45 ENEMY_SPAWN_PATH sniper_side 650 70 210 0 0.20 2 side_right_dive 0.28
+ENEMY_SPAWN_PATH sniper_side -50 120 200 0 0.20 2 side_left_dive 0.28 phaseA_sniper
++0.45 ENEMY_SPAWN_PATH sniper_side 650 120 200 0 0.20 2 side_right_dive 0.28 phaseA_sniper
++0.45 ENEMY_SPAWN_PATH sniper_side -50 70 210 0 0.20 2 side_left_dive 0.28 phaseA_sniper
++0.45 ENEMY_SPAWN_PATH sniper_side 650 70 210 0 0.20 2 side_right_dive 0.28 phaseA_sniper
 
 TIME 11.8
-BARRAGE_RING 300 170 10 170 0 RING 1 4.5
+ENEMY_FIRE_EMITTER phaseA_sniper em_fire_sniper_ring 0
 
 # ------------------------
 # Phase B (14s - 30s): ordered top-entry orbit squad
 # ------------------------
 TIME 14.0
-ENEMY_SPAWN_PATH_LINE orbiter 3 140 -80 40 0 175 0 0.25 2 orbit_left_exit 0.12
+ENEMY_SPAWN_PATH_LINE orbiter 3 140 -80 40 0 175 0 0.25 2 orbit_left_exit 0.12 phaseB_orbit
 
 TIME 15.1
-ENEMY_SPAWN_PATH_LINE orbiter 3 460 -80 -40 0 175 0 0.25 2 orbit_right_exit 0.12
+ENEMY_SPAWN_PATH_LINE orbiter 3 460 -80 -40 0 175 0 0.25 2 orbit_right_exit 0.12 phaseB_orbit
 
 # Support fire while orbit squad is looping near upper-mid area
 TIME 17.0
-EMITTER_AIMED_FAN 300 150 5 34 220 0.50 4.0 ORB 1 4.2
+ENEMY_PULSE_EMITTER phaseB_orbit em_pulse_orbit_aimed 0.50 4.0
 
 TIME 21.5
-BARRAGE_AIMED_FAN 300 140 9 52 250 NEEDLE 1 4.5
+ENEMY_FIRE_EMITTER phaseB_orbit em_fire_orbit_aimed_fan
 
 TIME 24.0
-ENEMY_SPAWN_PATH_PROFILE arc_runner 120 -30 0 1 mid_arc orbit_swing 0.0
-+0.40 ENEMY_SPAWN_PATH arc_runner 480 -30 220 0 0.15 1 mid_arc
+ENEMY_SPAWN_PATH_PROFILE arc_runner 120 -30 0 1 mid_arc orbit_swing 0.0 phaseC_arc
++0.40 ENEMY_SPAWN_PATH arc_runner 480 -30 220 0 0.15 1 mid_arc 0.0 phaseC_arc
 
 # ------------------------
 # Phase C (30s - 48s): cross pressure + mixed bullets
@@ -86,10 +116,10 @@ SPAWN_CUSTOM_PATH_PROFILE SNIPER 80 -20 9 0 0.75 2 0.14 270 AIMED NEEDLE 1 0 1 c
 +0.35 SPAWN_CUSTOM_PATH_PROFILE SNIPER 520 -60 9 0 0.75 2 0.14 270 AIMED NEEDLE 1 0 1 cross_r cross_sniper
 
 TIME 33.8
-EMITTER_RING 300 180 12 175 0 18 0.22 3.6 RING 1 4.8
+ENEMY_PULSE_EMITTER phaseC_arc em_pulse_arc_ring 0.22 3.6
 
 TIME 36.5
-BARRAGE_FAN 300 140 300 700 11 78 235 DIAMOND 1 5.0
+ENEMY_FIRE_EMITTER phaseC_arc em_fire_arc_fan
 
 TIME 39.5
 ENEMY_SPAWN_PATH diver_fast -40 110 230 0 0.10 2 side_left_dive 0.35 diver_left_grp
@@ -104,28 +134,28 @@ TIME 42.0
 ENEMY_FORCE_RETREAT diver_right_grp
 
 TIME 43.0
-EMITTER_AIMED_FAN 300 150 7 40 260 0.30 3.4 NEEDLE 2 5.2
+ENEMY_PULSE_EMITTER diver_left_grp em_pulse_diver_aimed 0.30 3.4
 
 # ------------------------
 # Phase D (48s - 66s): pre-boss climax
 # ------------------------
 TIME 48.0
-ENEMY_SPAWN_LINE heavy_tank 3 180 -40 120 0
-+0.60 BARRAGE_RING 300 180 14 190 8 RING 1 5.0
+ENEMY_SPAWN_LINE heavy_tank 3 180 -40 120 0 phaseD_tank
++0.60 ENEMY_FIRE_EMITTER phaseD_tank em_fire_tank_ring 8
 
 TIME 51.0
-ENEMY_SPAWN_PATH elite_ring 300 -60 155 0 0.20 2 mid_arc 0.18
-EMITTER_RING 300 180 14 190 0 10 0.24 4.8 RING 1 5.5
+ENEMY_SPAWN_PATH elite_ring 300 -60 155 0 0.20 2 mid_arc 0.18 phaseD_elite
+ENEMY_PULSE_EMITTER phaseD_elite em_pulse_elite_ring 0.24 4.8
 
 TIME 56.5
 SPAWN_CUSTOM_PATH_PROFILE ELITE 200 -40 90 0 0.14 1 0.0 175 SPIRAL4 RING 1 1 1 cross_l cross_elite
 +0.90 SPAWN_CUSTOM_PATH_PROFILE ELITE 400 -40 90 0 0.14 1 0.0 175 SPIRAL4 RING 1 1 1 cross_r cross_elite
 
 TIME 60.0
-EMITTER_AIMED_FAN 300 140 9 52 275 0.28 4.0 NEEDLE 2 5.6
+ENEMY_PULSE_EMITTER phaseD_elite em_pulse_elite_aimed 0.28 4.0
 
 TIME 63.5
-BARRAGE_FAN 300 120 300 700 13 84 250 ORB 2 5.4
+ENEMY_FIRE_EMITTER phaseD_elite em_fire_elite_fan
 
 # ------------------------
 # Boss

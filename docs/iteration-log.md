@@ -1068,6 +1068,191 @@
 
 ---
 
+## 2026-02-19 迭代 #033
+
+### 1) 目标
+
+- 减少“凭空生成弹幕”造成的不可预判感，强化读谱锚点。
+- 让关卡脚本弹幕触发优先依托敌机实体位置。
+
+### 2) 本次修改
+
+- `Game` 新增按 `tag` 发弹接口：
+	- `fireFanPatternByTag(...)`
+	- `fireAimedFanPatternByTag(...)`
+	- `fireRingPatternByTag(...)`
+- `LevelManager` 新增敌机锚定命令：
+	- `ENEMY_BARRAGE_FAN`
+	- `ENEMY_BARRAGE_AIMED_FAN`
+	- `ENEMY_BARRAGE_RING`
+	- `ENEMY_EMITTER_RING`
+	- `ENEMY_EMITTER_AIMED_FAN`
+- 发射器运行时支持 `sourceTag`，每次触发按存活敌机实时位置发弹。
+- 旧命令 `BARRAGE_*` / `EMITTER_*` 仍兼容，但新增弃用告警。
+- `assets/levels/level1.txt`、`assets/levels/level2.txt` 已将直接坐标弹幕迁移为 `ENEMY_*` 命令，并补充分组 `tag`。
+- `docs/LEVEL_SCRIPT_REFERENCE.md` 同步更新推荐写法与兼容说明。
+
+### 3) 验证方式
+
+- 执行构建验证（见本次迭代后的编译验证记录）。
+- 检查 `level1/level2`：不再使用 `BARRAGE_*` / `EMITTER_*` 作为主流程发弹。
+
+### 4) 发现的问题 / 风险
+
+- 基于 `tag` 的批量发弹会同时作用于全部同名存活敌机，脚本需避免标签过宽导致超预期密度。
+
+### 5) 下次迭代候选
+
+- 增加 `tag` 作用域（波次级 / 一次性标签）以防误命中。
+- 增加“发弹前摇”脚本参数（短延迟 + 视觉提示），进一步强化可读性。
+
+---
+
+## 2026-02-19 迭代 #034
+
+### 1) 目标
+
+- 将敌机攻击从“单一绑定攻击模式”升级为“可组合多发射器”。
+- 支持按时间开启/关闭发射器，实现阶段化弹幕切换。
+
+### 2) 本次修改
+
+- `Enemy` 新增多发射器体系：
+	- `ShotEmitterConfig`
+	- `addShotEmitter(...)`
+	- `setShotEmitterEnabled(...)`
+	- `setAllShotEmittersEnabled(...)`
+- `Enemy::tryShoot` 改为遍历发射器列表并独立计时发弹。
+- 保留兼容：`CombatConfig.attackPattern` 仍会生成一个默认发射器，旧脚本不受影响。
+- `Game` 新增按 `tag` 控制接口：
+	- `addShotEmitterByTag(...)`
+	- `setShotEmitterEnabledByTag(...)`
+	- `setAllShotEmittersEnabledByTag(...)`
+- `LevelManager` 新增脚本命令：
+	- `EMITTER_DEFINE`
+	- `ENEMY_BIND_EMITTER`
+	- `ENEMY_SET_EMITTER`
+	- `ENEMY_SET_ALL_EMITTERS`
+- `LEVEL_SCRIPT_REFERENCE` 新增“发射器组合与切换”章节与示例。
+
+### 3) 验证方式
+
+- 执行构建验证（见本次迭代后的编译验证记录）。
+
+### 4) 发现的问题 / 风险
+
+- 同名发射器可被重复绑定，若脚本重复执行会叠加密度；后续可补“去重绑定”模式。
+
+### 5) 下次迭代候选
+
+- 新增 `ENEMY_UNBIND_EMITTER` 与按名称删除发射器能力。
+- 为发射器增加“初始延迟/前摇时间”参数，强化读谱反馈。
+
+---
+
+## 2026-02-19 迭代 #035
+
+### 1) 目标
+
+- 将系统彻底收敛到“敌人数据模型 + 行动路径 + 弹幕发射器”三层。
+- 清理敌机/脚本中混合式旧结构，降低后续扩展复杂度。
+
+### 2) 本次修改
+
+- `Enemy` 结构收敛：
+	- 新增 `ModelConfig`（血量、移动速度）。
+	- `CombatConfig` 改为兼容包装层（内部转换为模型 + 默认发射器）。
+	- 删除冗余旧字段（单一攻击模式相关状态），统一由多发射器运行时维护。
+- `LevelManager` 模板收敛：
+	- `EnemyTemplate` 改为 `modelConfig + stateMachineConfig + emitters[]`。
+	- 新增命令：
+		- `ENEMY_MODEL_DEFINE`
+		- `ENEMY_TEMPLATE_BIND_EMITTER`
+	- `ENEMY_DEFINE` 保留兼容但降级为旧命令（输出迁移告警）。
+- 关卡脚本迁移：
+	- `level1` / `level2` 从 `ENEMY_DEFINE` 迁移到 `ENEMY_MODEL_DEFINE + EMITTER_DEFINE + ENEMY_TEMPLATE_BIND_EMITTER`。
+- 文档重写：
+	- `EXTENSION_GUIDE` 改为新三层架构流程。
+	- `LEVEL_SCRIPT_REFERENCE` 更新核心命令与示例为新结构。
+
+### 3) 验证方式
+
+- 执行构建验证（见本次迭代后的编译验证记录）。
+- 关卡脚本静态检查：`level1/level2` 不再依赖 `ENEMY_DEFINE`。
+
+### 4) 发现的问题 / 风险
+
+- 目前 `ENEMY_DEFINE` 仍保留兼容执行路径，短期内仍可能被误用。
+
+### 5) 下次迭代候选
+
+- 增加 `STRICT_SCRIPT`，在新关卡中将 `ENEMY_DEFINE` 视为错误。
+- 增加 `ENEMY_UNBIND_EMITTER`，支持运行时移除发射器而非仅启停。
+
+---
+
+## 2026-02-19 迭代 #036
+
+### 1) 目标
+
+- 解决“脚本命令按弹幕类型膨胀”的问题。
+- 让新增弹幕模式时无需再新增一条专用脚本命令。
+
+### 2) 本次修改
+
+- 新增通用触发命令：
+	- `ENEMY_FIRE_EMITTER tag emitterName [phaseAngleDeg]`
+	- `ENEMY_PULSE_EMITTER tag emitterName intervalSec durationSec [phaseAngleDeg]`
+- `LevelManager` 新增模板脉冲运行时（按间隔触发 `EMITTER_DEFINE` 模板）。
+- `Game` 新增 `fireEmitterBurstByTag(...)`，统一按发射器模板执行一次发弹。
+- 旧命令 `ENEMY_BARRAGE_*` / `ENEMY_EMITTER_*` 保留兼容但新增弃用告警，引导迁移到通用命令。
+- 文档同步：`LEVEL_SCRIPT_REFERENCE`、`EXTENSION_GUIDE` 更新为“模板 + 通用触发”主路径。
+
+### 3) 验证方式
+
+- 执行构建验证（见本次迭代后的编译验证记录）。
+
+### 4) 发现的问题 / 风险
+
+- 部分历史命令（例如固定目标扇形）仍保留兼容分支，短期内文法总量较高。
+
+### 5) 下次迭代候选
+
+- 增加 `STRICT_SCRIPT` 禁用 `ENEMY_BARRAGE_*` / `ENEMY_EMITTER_*` 旧命令。
+- 为 `EMITTER_DEFINE` 增加目标策略（固定点/自机/前向）统一扇形语义。
+
+---
+
+## 2026-02-19 迭代 #037
+
+### 1) 目标
+
+- 继续收敛脚本层，移除关卡中残留的 `ENEMY_BARRAGE_*` 用法。
+
+### 2) 本次修改
+
+- 发射器模式扩展：新增 `FIXED_FAN` / `AIMED_FAN`，用于通用模板表达扇形弹幕。
+- `EMITTER_DEFINE` 扩展可选参数：`targetX targetY`，用于 `FIXED_FAN` 目标点。
+- `Game::fireEmitterBurstByTag` 与 `Enemy::tryShoot` 同步支持新扇形模式。
+- `level1` / `level2` 中所有 `ENEMY_BARRAGE_*` 全量迁移为 `ENEMY_FIRE_EMITTER` + 模板写法。
+- 文档同步：`LEVEL_SCRIPT_REFERENCE` 补充新模式与参数说明。
+
+### 3) 验证方式
+
+- 关卡脚本检索：`level1/level2` 中 `ENEMY_BARRAGE_*` 命令为 0。
+- 执行构建验证（见本次迭代后的编译验证记录）。
+
+### 4) 发现的问题 / 风险
+
+- 当前旧命令仍保留兼容分支，后续建议在严格模式中完全禁用。
+
+### 5) 下次迭代候选
+
+- 在 `STRICT_SCRIPT` 下将 `ENEMY_BARRAGE_*` / `ENEMY_EMITTER_*` 直接视为错误。
+- 为发射器增加可选 `lifetimeSec` 与弹幕生命周期策略。
+
+---
+
 ## 模板（复制使用）
 
 ## 2026-02-17 迭代 #031
@@ -1129,3 +1314,150 @@
 ### 5) 下次迭代候选
 
 - 
+
+# Boss 重构迭代记录（2026-02-17）
+
+> 目标：同时解决“表现生硬”和“实现不易扩展”两个问题。
+
+## Step 1：阶段转场从瞬切改为状态机
+
+### 背景问题
+- 原实现在阶段结束后很快切到下一段，体感突兀。
+- 清弹、停火、入场、开火等行为混在一起，难以细调。
+
+### 实施
+- 在 Boss 核心引入 `TransitionPhase`：`ExitPause -> Reposition -> IntroPause`。
+- 转场期间禁伤、禁射；到位后重置段计时并进入新攻击段。
+- 暴露查询接口：
+  - `isTransitioning()`
+  - `getTransitionProgress()`
+
+### 效果
+- 阶段切换有明确节奏，不再硬切。
+- Game/UI 层可以按进度做提示和处理。
+
+---
+
+## Step 2：Game 层联动转场表现
+
+### 背景问题
+- 仅 Boss 内部转场还不够，屏幕残弹会削弱“宣言空窗”体验。
+
+### 实施
+- Boss 转场时，Game 层持续清理敌弹。
+- Boss UI 增加 `PHASE TRANSITION` 提示和进度条。
+- 转场时血条配色与符卡名显示策略做了区分。
+
+### 效果
+- 转场期间读屏压力降低。
+- 视觉反馈更接近“阶段宣言”的演出逻辑。
+
+---
+
+## Step 3：Boss 核心可扩展化
+
+### 背景问题
+- Boss 配置与逻辑耦合较高，新 Boss 开发要重复写大量胶水代码。
+
+### 实施
+- 增加可直接扩展的接口：
+  - `addAttack(...)`
+  - `BossTransitionConfig` + `setTransitionConfig(...)`
+  - 生命周期钩子 `onTransitionBegin/onTransitionEnd`
+  - 通用发弹 helper：`fireAimedFan/fireRing`
+- 补充 `docs/BOSS_EXTENSION_GUIDE.md`。
+
+### 效果
+- 攻击段、转场参数、演出钩子解耦。
+- 新 Boss 可以更快搭建并保持代码风格一致。
+
+---
+
+## Step 4：修复入场后“瞬移”并重做 Boss1
+
+### 背景问题
+- 入场后切入 Non-Spell 时存在首帧跳位（锚点不连续）。
+- `Boss1` 的 `if/else` 链过长，可维护性差。
+
+### 实施
+- 先修复跳位：
+  - 首段运动改为“以实际入场结束位置为锚点”。
+  - 初始入场目标统一使用 transition 的 `repositionTarget`。
+- 重做 `Boss1` 结构：
+  - `PatternRuntime` 统一管理每段运行时状态。
+  - 拆分为独立函数：
+    - 开火：`fireNonSpell1/fireSpell1/fireNonSpell2/fireSpell2`
+    - 移动：`moveNonSpell1/moveSpell1/moveNonSpell2`
+  - 使用 `switch` 分发，避免长链判断。
+  - `Spell1` 也改成基于入场锚点的连续轨迹，消除潜在跳位。
+
+### 效果
+- 入场与首段行为连接自然。
+- Boss1 逻辑结构清晰，后续改弹幕/改移动更安全。
+
+---
+
+## 验证记录
+
+- 每个阶段重构后均执行：`cmake --build build`
+- 本次最终状态：构建通过。
+
+---
+
+## 后续建议
+
+1. 把 `Boss1` 的 pattern 分发进一步升级为“注册表式”（`patternId -> handler`）。
+2. 增加“开场渐进强度曲线”（前 1 秒稀疏，随后满强度）。
+3. 后续 Boss（如 Boss2）直接按 `BossTransitionConfig + addAttack + helper` 模板实现，避免再回到硬编码风格。
+
+# Stage 1 / Stage 2 设计说明（东方风格）
+
+## 设计目标
+
+- 保持“道中读谱 + Boss阶段学习”的节奏。
+- Stage 1 作为教学与压力入门，Stage 2 提升密度与机动要求。
+- 关卡衔接采用短过场，避免突兀切换。
+
+## Stage 1（已完善）
+
+### 道中结构
+- A 段：侧向入场 + 基础扇形，建立“移动读法”。
+- B 段：上方轨道编队 + 持续发射器，训练“安全区迁移”。
+- C 段：交叉路径 + 快速针弹，强化“点位预判”。
+- D 段：预 Boss 压轴（坦克/精英 + 环形压场），形成高潮。
+
+### Boss1 设计
+- 2 组 Non-Spell + SpellCard。
+- 转场有停火/转位/入场空窗。
+- 一符和首段运动基于入场锚点，消除首帧跳位。
+
+## Stage 2（新增）
+
+### 道中结构
+- A 段：高位曲线编队 + 自机狙扇压，强调引导移动。
+- B 段：中轴环线与交叉狙击，强调节奏切换。
+- C 段：雨幕三线 + 坦克混压，强调资源管理。
+- D 段：多精英预 Boss，形成高密度前奏。
+
+### Boss2 设计
+- 双阶段共 4 模式：
+  - NonSpellA：针扇 + 偶数轮环弹
+  - SpellA：双层旋转环 + 窄扇压制
+  - NonSpellB：左/右/中三点切换 + 高频扇环
+  - SpellB：双向旋环 + 高速窄针终符
+- 使用统一 `Boss` helper 发弹，便于后续扩展。
+
+## 关卡衔接机制
+
+- 判定条件：
+  - 无 Active Boss
+  - 敌人列表为空
+  - 当前关卡时间线事件与发射器已结束
+- 触发后进入短过场（`STAGE N CLEAR`），然后自动加载下一关。
+- 最终关卡结束后显示 `ALL CLEAR`。
+
+## 后续建议
+
+1. 在过场中加入“阶段标题 + BGM 切换”提示。
+2. 为 Stage 2 增加中 Boss（可复用 Boss2 的简化版模式）。
+3. 在脚本层增加“章节注释模板”，便于持续迭代平衡。

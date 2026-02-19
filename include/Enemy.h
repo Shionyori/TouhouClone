@@ -4,6 +4,7 @@
 #include <vector>
 #include <functional>
 #include <string>
+#include <cstddef>
 
 class Enemy : public Entity {
 public:
@@ -17,12 +18,20 @@ public:
     enum class AttackPattern {
         Down,
         Aimed,
+        FixedFan,
+        AimedFan,
         Spread3,
         Spiral4,
         Ring8
     };
 
+    struct ModelConfig {
+        int hitpoints = 5;
+        float moveSpeedY = 100.f;
+    };
+
     struct CombatConfig {
+        // Legacy compatibility wrapper: combines model + one default emitter.
         int hitpoints = 5;
         float moveSpeedY = 100.f;
         sf::Time waveInterval = sf::seconds(2.0f);
@@ -32,6 +41,23 @@ public:
         AttackPattern attackPattern = AttackPattern::Down;
         Bullet::Style bulletStyle = Bullet::Style::EnemyOrb;
         int shotDamage = 1;
+    };
+
+    struct ShotEmitterConfig {
+        std::string name = "default";
+        AttackPattern pattern = AttackPattern::Down;
+        sf::Time waveInterval = sf::seconds(1.2f);
+        int shotsPerBurst = 1;
+        sf::Time burstInterval = sf::seconds(0.15f);
+        float bulletSpeed = 220.f;
+        Bullet::Style bulletStyle = Bullet::Style::EnemyOrb;
+        int shotDamage = 1;
+        float spreadDegrees = 30.f;
+        float targetX = 300.f;
+        float targetY = 700.f;
+        int ringWays = 8;
+        float rotationStepDegrees = 8.f;
+        bool enabled = true;
     };
 
     struct StateMachineConfig {
@@ -52,11 +78,18 @@ public:
     
     virtual void tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vector2f playerPos);
     void setDifficultyScale(float scale);
+    void setModelConfig(const ModelConfig& config);
+    ModelConfig getModelConfig() const;
     void setCombatConfig(const CombatConfig& config, bool disableTypeBehavior = true);
     CombatConfig getCombatConfig() const;
     void setAttackPattern(AttackPattern pattern);
     void setBulletStyle(Bullet::Style style);
     void setShotDamage(int damage);
+    void clearShotEmitters();
+    void addShotEmitter(const ShotEmitterConfig& config);
+    std::size_t getShotEmitterCount() const;
+    bool setShotEmitterEnabled(const std::string& name, bool enabled);
+    bool setAllShotEmittersEnabled(bool enabled);
     void setCustomAttackBehavior(const AttackBehavior& behavior);
     void clearCustomAttackBehavior();
 
@@ -86,10 +119,7 @@ protected:
     sf::RectangleShape mShape;
     sf::CircleShape mHitbox; // New hitbox
     int mHitpoints;
-    
-    // Shooting mechanism
     sf::Time mFireTimer;
-    int mBurstShotsLeft;
 
     // State machine for Fast enemy
     enum State {
@@ -99,14 +129,15 @@ protected:
     };
     State mState;
     sf::Time mStateTimer;
-    bool mHasAttacked;
-    float mSpiralAngle; // For Elite enemy pattern
     float mDifficultyScale;
-    AttackPattern mAttackPattern;
-    Bullet::Style mBulletStyle;
-    int mShotDamage;
+    struct ShotEmitterRuntime {
+        ShotEmitterConfig config;
+        sf::Time fireTimer = sf::Time::Zero;
+        int burstShotsLeft = 0;
+        float phaseAngle = 0.f;
+    };
+    std::vector<ShotEmitterRuntime> mShotEmitters;
     AttackBehavior mCustomAttackBehavior;
-    bool mUseTypeBehavior;
 
     // Custom movement path
     bool mUseWaypointPath;
@@ -126,11 +157,7 @@ protected:
     std::vector<float> mWaypointSegmentSpeeds;
     std::vector<float> mWaypointSegmentHoldsSec;
 
-    // Shooting Configuration
-    sf::Time mWaveInterval;   // Time between shooting waves (e.g. 2.0s)
-    int mShotsPerBurst;       // Number of bullets per wave (e.g. 3)
-    sf::Time mBurstInterval;  // Time between individual bullets in a wave (e.g. 0.1s)
-    float mBulletSpeed;       // Speed of the bullets
+    ModelConfig mModelConfig;
     float mMoveSpeedY;
     StateMachineConfig mStateMachineConfig;
 
@@ -138,8 +165,6 @@ protected:
     bool mCanAttack;
     bool mAutoRetreatEnabled;
     bool mRetreatTriggered;
-    sf::Time mLifeTimer;
-    sf::Time mAttackDuration;
     float mRetreatSpeed;
     std::string mScriptTag;
 };

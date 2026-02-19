@@ -24,6 +24,7 @@ struct BarrageEmitter {
 
     Kind kind = Kind::Ring;
     sf::Vector2f origin;
+    std::string sourceTag;
     int count = 0;
     float spreadDeg = 0.f;
     float speed = 0.f;
@@ -40,13 +41,28 @@ struct BarrageEmitter {
 
 struct EnemyTemplate {
     Enemy::Type type = Enemy::Basic;
-    Enemy::CombatConfig combatConfig;
+    Enemy::ModelConfig modelConfig;
     Enemy::StateMachineConfig stateMachineConfig;
+    std::vector<Enemy::ShotEmitterConfig> emitters;
 };
 
 struct PathMotionProfileTemplate {
     std::vector<float> segmentSpeeds;
     std::vector<float> segmentHoldsSec;
+};
+
+struct ShotEmitterTemplate {
+    Enemy::ShotEmitterConfig config;
+};
+
+struct TemplatePulseEmitter {
+    std::string sourceTag;
+    Enemy::ShotEmitterConfig config;
+    float phaseAngleDeg = 0.f;
+    sf::Time interval = sf::seconds(0.25f);
+    sf::Time duration = sf::seconds(1.f);
+    sf::Time elapsed = sf::Time::Zero;
+    sf::Time fireTimer = sf::Time::Zero;
 };
 
 class LevelManager {
@@ -65,6 +81,8 @@ private:
     std::unordered_map<std::string, std::vector<sf::Vector2f>> mPathTemplates;
     std::unordered_map<std::string, PathMotionProfileTemplate> mPathMotionProfiles;
     std::unordered_map<std::string, EnemyTemplate> mEnemyTemplates;
+    std::unordered_map<std::string, ShotEmitterTemplate> mShotEmitterTemplates;
+    std::vector<TemplatePulseEmitter> mTemplatePulseEmitters;
     sf::Time mCurrentTime;
     int mCurrentEventIndex;
     

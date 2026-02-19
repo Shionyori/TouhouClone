@@ -1241,6 +1241,33 @@ void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target
     }
 }
 
+std::size_t Game::fireFanPatternByTag(const std::string& tag, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style, int damage, sf::Time lifetime) {
+    if (tag.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        fireFanPattern(enemy->getPosition(), target, count, spreadDegrees, speed, style, damage, lifetime);
+        ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::fireAimedFanPatternByTag(const std::string& tag, int count, float spreadDegrees, float speed, Bullet::Style style, int damage, sf::Time lifetime) {
+    if (tag.empty()) return 0;
+
+    const sf::Vector2f playerPos = getPlayerPosition();
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        fireFanPattern(enemy->getPosition(), playerPos, count, spreadDegrees, speed, style, damage, lifetime);
+        ++affected;
+    }
+    return affected;
+}
+
     void Game::fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees, Bullet::Style style, int damage, sf::Time lifetime) {
     if (count <= 0 || speed <= 0.f) return;
 
@@ -1252,6 +1279,77 @@ void Game::fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target
         sf::Vector2f velocity(std::cos(angle) * speed, std::sin(angle) * speed);
         spawnEnemyBullet(origin, velocity, style, damage, lifetime);
     }
+}
+
+std::size_t Game::fireRingPatternByTag(const std::string& tag, int count, float speed, float baseAngleDegrees, Bullet::Style style, int damage, sf::Time lifetime) {
+    if (tag.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        fireRingPattern(enemy->getPosition(), count, speed, baseAngleDegrees, style, damage, lifetime);
+        ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::fireEmitterBurstByTag(const std::string& tag, const Enemy::ShotEmitterConfig& config, float phaseAngleDegrees) {
+    if (tag.empty()) return 0;
+
+    int count = std::max(1, config.shotsPerBurst);
+    float speed = std::max(10.f, config.bulletSpeed);
+    int damage = std::max(1, config.shotDamage);
+    float spread = std::max(0.f, config.spreadDegrees);
+    int ringWays = std::max(1, config.ringWays);
+
+    sf::Vector2f playerPos = getPlayerPosition();
+    std::size_t affected = 0;
+
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+
+        const sf::Vector2f origin = enemy->getPosition();
+        switch (config.pattern) {
+        case Enemy::AttackPattern::Down:
+            for (int i = 0; i < count; ++i) {
+                spawnEnemyBullet(origin, sf::Vector2f(0.f, speed), config.bulletStyle, damage, sf::Time::Zero);
+            }
+            break;
+        case Enemy::AttackPattern::Aimed:
+            for (int i = 0; i < count; ++i) {
+                sf::Vector2f dir = playerPos - origin;
+                float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+                if (len <= 0.0001f) {
+                    dir = sf::Vector2f(0.f, 1.f);
+                } else {
+                    dir /= len;
+                }
+                spawnEnemyBullet(origin, dir * speed, config.bulletStyle, damage, sf::Time::Zero);
+            }
+            break;
+        case Enemy::AttackPattern::FixedFan:
+            fireFanPattern(origin, sf::Vector2f(config.targetX, config.targetY), count, spread, speed, config.bulletStyle, damage, sf::Time::Zero);
+            break;
+        case Enemy::AttackPattern::AimedFan:
+            fireFanPattern(origin, playerPos, count, spread, speed, config.bulletStyle, damage, sf::Time::Zero);
+            break;
+        case Enemy::AttackPattern::Spread3:
+            fireFanPattern(origin, sf::Vector2f(origin.x, origin.y + 1.f), 3, (spread > 0.f ? spread : 60.f), speed, config.bulletStyle, damage, sf::Time::Zero);
+            break;
+        case Enemy::AttackPattern::Spiral4:
+            fireRingPattern(origin, 4, speed, phaseAngleDegrees, config.bulletStyle, damage, sf::Time::Zero);
+            break;
+        case Enemy::AttackPattern::Ring8:
+            fireRingPattern(origin, ringWays, speed, phaseAngleDegrees, config.bulletStyle, damage, sf::Time::Zero);
+            break;
+        }
+
+        ++affected;
+    }
+
+    return affected;
 }
 
 sf::Vector2f Game::getPlayerPosition() const {
@@ -1280,6 +1378,47 @@ std::size_t Game::forceEnemiesAttackByTag(const std::string& tag) {
         if (enemy->getScriptTag() != tag) continue;
         enemy->forceAttackState();
         ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::addShotEmitterByTag(const std::string& tag, const Enemy::ShotEmitterConfig& config) {
+    if (tag.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        enemy->addShotEmitter(config);
+        ++affected;
+    }
+    return affected;
+}
+
+std::size_t Game::setShotEmitterEnabledByTag(const std::string& tag, const std::string& emitterName, bool enabled) {
+    if (tag.empty() || emitterName.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        if (enemy->setShotEmitterEnabled(emitterName, enabled)) {
+            ++affected;
+        }
+    }
+    return affected;
+}
+
+std::size_t Game::setAllShotEmittersEnabledByTag(const std::string& tag, bool enabled) {
+    if (tag.empty()) return 0;
+
+    std::size_t affected = 0;
+    for (auto& enemy : mEnemies) {
+        if (!enemy || enemy->isDestroyed()) continue;
+        if (enemy->getScriptTag() != tag) continue;
+        if (enemy->setAllShotEmittersEnabled(enabled)) {
+            ++affected;
+        }
     }
     return affected;
 }

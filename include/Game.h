@@ -24,10 +24,17 @@ public:
     void spawnEnemyBullet(const sf::Vector2f& position, const sf::Vector2f& velocity, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
     void fireFanPattern(const sf::Vector2f& origin, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
     void fireRingPattern(const sf::Vector2f& origin, int count, float speed, float baseAngleDegrees = 0.f, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
+    std::size_t fireFanPatternByTag(const std::string& tag, const sf::Vector2f& target, int count, float spreadDegrees, float speed, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
+    std::size_t fireAimedFanPatternByTag(const std::string& tag, int count, float spreadDegrees, float speed, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
+    std::size_t fireRingPatternByTag(const std::string& tag, int count, float speed, float baseAngleDegrees = 0.f, Bullet::Style style = Bullet::Style::EnemyOrb, int damage = 1, sf::Time lifetime = sf::Time::Zero);
+    std::size_t fireEmitterBurstByTag(const std::string& tag, const Enemy::ShotEmitterConfig& config, float phaseAngleDegrees = 0.f);
     sf::Vector2f getPlayerPosition() const;
 
     std::size_t forceEnemiesRetreatByTag(const std::string& tag);
     std::size_t forceEnemiesAttackByTag(const std::string& tag);
+    std::size_t addShotEmitterByTag(const std::string& tag, const Enemy::ShotEmitterConfig& config);
+    std::size_t setShotEmitterEnabledByTag(const std::string& tag, const std::string& emitterName, bool enabled);
+    std::size_t setAllShotEmittersEnabledByTag(const std::string& tag, bool enabled);
     std::size_t switchEnemiesPathByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, float speed, bool loop, sf::Time holdTime, bool easeInOut = false, bool useCurve = false, float curveTension = 0.f);
     std::size_t switchEnemiesPathProfileByTag(const std::string& tag, const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut = false, bool useCurve = false, float curveTension = 0.f);
 

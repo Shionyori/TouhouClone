@@ -56,17 +56,10 @@ float getProfileValueOrDefault(const std::vector<float>& values, std::size_t ind
 Enemy::Enemy(Type type, float x, float y)
 : mType(type)
 , mHitpoints(1)
-, mFireTimer(sf::seconds(1.0f)) // Pre-warm timer so they shoot sooner after spawning
-, mBurstShotsLeft(0)
+, mFireTimer(sf::seconds(1.0f))
 , mState(Entering)
 , mStateTimer(sf::Time::Zero)
-, mHasAttacked(false)
-, mSpiralAngle(0.f)
 , mDifficultyScale(1.0f)
-, mAttackPattern(AttackPattern::Down)
-, mBulletStyle(Bullet::Style::EnemyOrb)
-, mShotDamage(1)
-, mUseTypeBehavior(false)
 , mUseWaypointPath(false)
 , mCurrentWaypointIndex(0)
 , mWaypointSpeed(0.f)
@@ -80,17 +73,12 @@ Enemy::Enemy(Type type, float x, float y)
 , mWaypointSegmentTarget(0.f, 0.f)
 , mWaypointSegmentDuration(sf::seconds(0.01f))
 , mWaypointSegmentElapsed(sf::Time::Zero)
-, mWaveInterval(sf::seconds(2.0f))
-, mShotsPerBurst(3)
-, mBurstInterval(sf::seconds(0.3f))
-, mBulletSpeed(200.f)
+, mModelConfig()
 , mMoveSpeedY(120.f)
 , mStateMachineConfig()
 , mCanAttack(true)
 , mAutoRetreatEnabled(true)
 , mRetreatTriggered(false)
-, mLifeTimer(sf::Time::Zero)
-, mAttackDuration(sf::seconds(8.0f))
 , mRetreatSpeed(240.f)
 , mScriptTag("")
 {
@@ -126,26 +114,36 @@ Enemy::Enemy(Type type, float x, float y)
         mHitbox.setOrigin(20.f, 20.f);
     }
 
-    mHitpoints = 5;
-    mWaveInterval = sf::seconds(1.2f);
-    mShotsPerBurst = 2;
-    mBurstInterval = sf::seconds(0.2f);
-    mBulletSpeed = 220.f;
-    mAttackPattern = AttackPattern::Down;
-    mBulletStyle = Bullet::Style::EnemyOrb;
+    mModelConfig.hitpoints = 5;
+    mModelConfig.moveSpeedY = 120.f;
+    mHitpoints = mModelConfig.hitpoints;
     mStateMachineConfig.enterDuration = sf::seconds(0.8f);
     mStateMachineConfig.attackDuration = sf::seconds(6.0f);
     mStateMachineConfig.retreatSpeedY = 240.f;
     mStateMachineConfig.stopDuringAttack = true;
     mStateMachineConfig.enableRetreat = true;
 
-    mMoveSpeedY = 120.f;
+    mMoveSpeedY = mModelConfig.moveSpeedY;
     mState = Entering;
     mStateTimer = sf::Time::Zero;
     mCanAttack = false;
     setVelocity(0.f, mMoveSpeedY);
-    mAttackDuration = mStateMachineConfig.attackDuration;
     mRetreatSpeed = mStateMachineConfig.retreatSpeedY;
+
+    ShotEmitterConfig defaultEmitter;
+    defaultEmitter.name = "default";
+    defaultEmitter.pattern = AttackPattern::Down;
+    defaultEmitter.waveInterval = sf::seconds(1.2f);
+    defaultEmitter.shotsPerBurst = 2;
+    defaultEmitter.burstInterval = sf::seconds(0.2f);
+    defaultEmitter.bulletSpeed = 220.f;
+    defaultEmitter.bulletStyle = Bullet::Style::EnemyOrb;
+    defaultEmitter.shotDamage = 1;
+    defaultEmitter.spreadDegrees = 30.f;
+    defaultEmitter.ringWays = 8;
+    defaultEmitter.rotationStepDegrees = 8.f;
+    defaultEmitter.enabled = true;
+    addShotEmitter(defaultEmitter);
 }
 
 void Enemy::update(sf::Time deltaTime) {
@@ -176,8 +174,10 @@ void Enemy::update(sf::Time deltaTime) {
             clearWaypointPath();
             mState = Leaving;
             mStateTimer = sf::Time::Zero;
-            mBurstShotsLeft = 0;
-            mFireTimer = sf::Time::Zero;
+            for (auto& emitter : mShotEmitters) {
+                emitter.burstShotsLeft = 0;
+                emitter.fireTimer = sf::Time::Zero;
+            }
             setVelocity(0.f, std::max(120.f, mRetreatSpeed));
         }
     } else if (mState == Leaving) {
@@ -296,71 +296,99 @@ void Enemy::tryShoot(sf::Time deltaTime, std::vector<Bullet>& bullets, sf::Vecto
         return;
     }
 
-    mFireTimer += deltaTime;
-
     if (mCustomAttackBehavior) {
         mCustomAttackBehavior(*this, deltaTime, bullets, playerPos);
         return;
     }
 
-    float clampedScale = std::clamp(mDifficultyScale, 0.8f, 2.0f);
-    sf::Time effectiveWaveInterval = sf::seconds(std::max(0.05f, mWaveInterval.asSeconds() / clampedScale));
-    sf::Time effectiveBurstInterval = mBurstInterval;
-    if (mBurstInterval > sf::Time::Zero) {
-        effectiveBurstInterval = sf::seconds(std::max(0.04f, mBurstInterval.asSeconds() / clampedScale));
-    }
-    float effectiveBulletSpeed = mBulletSpeed * (1.0f + 0.18f * (clampedScale - 1.0f));
-
-    bool canStartBurst = true;
-
-    if (mAttackPattern == AttackPattern::Spiral4 || mAttackPattern == AttackPattern::Ring8) {
-        if (mFireTimer >= effectiveWaveInterval) {
-            mFireTimer = sf::Time::Zero;
-
-            int ways = (mAttackPattern == AttackPattern::Spiral4) ? 4 : 8;
-            float rotationStep = (mAttackPattern == AttackPattern::Spiral4) ? 8.f : 5.f;
-            for (int i = 0; i < ways; ++i) {
-                float angleDeg = mSpiralAngle + (360.f / ways) * i;
-                float rad = angleDeg * 3.14159265f / 180.f;
-                sf::Vector2f velocity(std::cos(rad) * effectiveBulletSpeed, std::sin(rad) * effectiveBulletSpeed);
-                bullets.emplace_back(getPosition(), velocity, true, mShotDamage, Bullet::Type::Straight, mBulletStyle);
-            }
-
-            mSpiralAngle += rotationStep;
-            if (mSpiralAngle >= 360.f) mSpiralAngle -= 360.f;
-        }
+    if (mShotEmitters.empty()) {
         return;
     }
 
-    // Start a new burst (generic logic)
-    if (canStartBurst && mBurstShotsLeft == 0 && mFireTimer >= effectiveWaveInterval) {
-        mBurstShotsLeft = mShotsPerBurst;
-        mFireTimer = sf::Time::Zero; // Reset for burst timing
-    }
+    float clampedScale = std::clamp(mDifficultyScale, 0.8f, 2.0f);
+    sf::Vector2f pos = getPosition();
+    for (auto& emitter : mShotEmitters) {
+        if (!emitter.config.enabled) continue;
 
-    // Process burst
-    if (mBurstShotsLeft > 0) {
-        if (mFireTimer >= effectiveBurstInterval) {
-            mFireTimer = sf::Time::Zero; // Reset for next shot in burst
-            mBurstShotsLeft--;
+        emitter.fireTimer += deltaTime;
 
-            sf::Vector2f pos = getPosition();
+        sf::Time effectiveWaveInterval = sf::seconds(std::max(0.05f, emitter.config.waveInterval.asSeconds() / clampedScale));
+        sf::Time effectiveBurstInterval = emitter.config.burstInterval;
+        if (emitter.config.burstInterval > sf::Time::Zero) {
+            effectiveBurstInterval = sf::seconds(std::max(0.04f, emitter.config.burstInterval.asSeconds() / clampedScale));
+        }
+        float effectiveBulletSpeed = std::max(10.f, emitter.config.bulletSpeed) * (1.0f + 0.18f * (clampedScale - 1.0f));
 
-            if (mAttackPattern == AttackPattern::Down) {
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, effectiveBulletSpeed), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
+        if (emitter.config.pattern == AttackPattern::Spiral4 || emitter.config.pattern == AttackPattern::Ring8) {
+            if (emitter.fireTimer >= effectiveWaveInterval) {
+                emitter.fireTimer = sf::Time::Zero;
+
+                int ways = (emitter.config.pattern == AttackPattern::Spiral4) ? 4 : std::max(1, emitter.config.ringWays);
+                float rotationStep = emitter.config.rotationStepDegrees;
+
+                for (int i = 0; i < ways; ++i) {
+                    float angleDeg = emitter.phaseAngle + (360.f / static_cast<float>(ways)) * static_cast<float>(i);
+                    float rad = angleDeg * 3.14159265f / 180.f;
+                    sf::Vector2f velocity(std::cos(rad) * effectiveBulletSpeed, std::sin(rad) * effectiveBulletSpeed);
+                    bullets.emplace_back(pos, velocity, true, std::max(1, emitter.config.shotDamage), Bullet::Type::Straight, emitter.config.bulletStyle);
+                }
+
+                emitter.phaseAngle += rotationStep;
+                while (emitter.phaseAngle >= 360.f) emitter.phaseAngle -= 360.f;
             }
-            else if (mAttackPattern == AttackPattern::Aimed) {
+            continue;
+        }
+
+        if (emitter.burstShotsLeft == 0 && emitter.fireTimer >= effectiveWaveInterval) {
+            emitter.burstShotsLeft = std::max(1, emitter.config.shotsPerBurst);
+            emitter.fireTimer = sf::Time::Zero;
+        }
+
+        if (emitter.burstShotsLeft > 0 && emitter.fireTimer >= effectiveBurstInterval) {
+            emitter.fireTimer = sf::Time::Zero;
+            emitter.burstShotsLeft--;
+
+            if (emitter.config.pattern == AttackPattern::Down) {
+                bullets.emplace_back(pos, sf::Vector2f(0.f, effectiveBulletSpeed), true, std::max(1, emitter.config.shotDamage), Bullet::Type::Straight, emitter.config.bulletStyle);
+            }
+            else if (emitter.config.pattern == AttackPattern::Aimed) {
                 float dx = playerPos.x - pos.x;
                 float dy = playerPos.y - pos.y;
                 float angle = std::atan2(dy, dx);
-                float speed = effectiveBulletSpeed;
-                bullets.push_back(Bullet(pos, sf::Vector2f(std::cos(angle) * speed, std::sin(angle) * speed), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
+                bullets.emplace_back(pos, sf::Vector2f(std::cos(angle) * effectiveBulletSpeed, std::sin(angle) * effectiveBulletSpeed), true, std::max(1, emitter.config.shotDamage), Bullet::Type::Straight, emitter.config.bulletStyle);
             }
-            else if (mAttackPattern == AttackPattern::Spread3) {
-                float speed = effectiveBulletSpeed;
-                bullets.push_back(Bullet(pos, sf::Vector2f(0.f, speed), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
-                bullets.push_back(Bullet(pos, sf::Vector2f(-speed * 0.5f, speed * 0.866f), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
-                bullets.push_back(Bullet(pos, sf::Vector2f(speed * 0.5f, speed * 0.866f), true, mShotDamage, Bullet::Type::Straight, mBulletStyle));
+            else if (emitter.config.pattern == AttackPattern::FixedFan || emitter.config.pattern == AttackPattern::AimedFan) {
+                sf::Vector2f target = (emitter.config.pattern == AttackPattern::AimedFan)
+                    ? playerPos
+                    : sf::Vector2f(emitter.config.targetX, emitter.config.targetY);
+
+                sf::Vector2f dir = target - pos;
+                float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+                if (len <= 0.0001f) {
+                    dir = sf::Vector2f(0.f, 1.f);
+                } else {
+                    dir /= len;
+                }
+
+                float baseAngle = std::atan2(dir.y, dir.x);
+                int fanCount = std::max(1, emitter.config.shotsPerBurst);
+                float spreadRad = std::max(0.f, emitter.config.spreadDegrees) * 3.14159265f / 180.f;
+                float startOffset = -spreadRad * 0.5f;
+                float step = (fanCount == 1) ? 0.f : spreadRad / static_cast<float>(fanCount - 1);
+                for (int i = 0; i < fanCount; ++i) {
+                    float angle = baseAngle + startOffset + step * static_cast<float>(i);
+                    bullets.emplace_back(pos, sf::Vector2f(std::cos(angle) * effectiveBulletSpeed, std::sin(angle) * effectiveBulletSpeed), true, std::max(1, emitter.config.shotDamage), Bullet::Type::Straight, emitter.config.bulletStyle);
+                }
+            }
+            else if (emitter.config.pattern == AttackPattern::Spread3) {
+                float spreadRad = std::max(0.f, emitter.config.spreadDegrees) * 3.14159265f / 180.f;
+                float baseAngle = 3.14159265f * 0.5f;
+                float start = baseAngle - spreadRad * 0.5f;
+                float step = spreadRad * 0.5f;
+                for (int i = 0; i < 3; ++i) {
+                    float angle = start + step * static_cast<float>(i);
+                    bullets.emplace_back(pos, sf::Vector2f(std::cos(angle) * effectiveBulletSpeed, std::sin(angle) * effectiveBulletSpeed), true, std::max(1, emitter.config.shotDamage), Bullet::Type::Straight, emitter.config.bulletStyle);
+                }
             }
         }
     }
@@ -370,16 +398,12 @@ void Enemy::setDifficultyScale(float scale) {
     mDifficultyScale = scale;
 }
 
-void Enemy::setCombatConfig(const CombatConfig& config, bool disableTypeBehavior) {
-    mHitpoints = std::max(1, config.hitpoints);
-    mWaveInterval = std::max(sf::seconds(0.05f), config.waveInterval);
-    mShotsPerBurst = std::max(1, config.shotsPerBurst);
-    mBurstInterval = std::max(sf::Time::Zero, config.burstInterval);
-    mBulletSpeed = std::max(10.f, config.bulletSpeed);
-    mAttackPattern = config.attackPattern;
-    mBulletStyle = config.bulletStyle;
-    mShotDamage = std::max(1, config.shotDamage);
-    mMoveSpeedY = config.moveSpeedY;
+void Enemy::setModelConfig(const ModelConfig& config) {
+    mModelConfig.hitpoints = std::max(1, config.hitpoints);
+    mModelConfig.moveSpeedY = config.moveSpeedY;
+    mHitpoints = mModelConfig.hitpoints;
+    mMoveSpeedY = mModelConfig.moveSpeedY;
+
     if (!mUseWaypointPath) {
         setVelocity(0.f, mMoveSpeedY);
     }
@@ -388,43 +412,127 @@ void Enemy::setCombatConfig(const CombatConfig& config, bool disableTypeBehavior
     mStateTimer = sf::Time::Zero;
     mCanAttack = false;
     mRetreatTriggered = false;
-    mLifeTimer = sf::Time::Zero;
-    mBurstShotsLeft = 0;
+}
 
-    if (disableTypeBehavior) {
-        mUseTypeBehavior = false;
-    }
+Enemy::ModelConfig Enemy::getModelConfig() const {
+    return mModelConfig;
+}
+
+void Enemy::setCombatConfig(const CombatConfig& config, bool disableTypeBehavior) {
+    ModelConfig modelConfig;
+    modelConfig.hitpoints = config.hitpoints;
+    modelConfig.moveSpeedY = config.moveSpeedY;
+    setModelConfig(modelConfig);
+
+    clearShotEmitters();
+    ShotEmitterConfig defaultEmitter;
+    defaultEmitter.name = "default";
+    defaultEmitter.pattern = config.attackPattern;
+    defaultEmitter.waveInterval = std::max(sf::seconds(0.05f), config.waveInterval);
+    defaultEmitter.shotsPerBurst = std::max(1, config.shotsPerBurst);
+    defaultEmitter.burstInterval = std::max(sf::Time::Zero, config.burstInterval);
+    defaultEmitter.bulletSpeed = std::max(10.f, config.bulletSpeed);
+    defaultEmitter.bulletStyle = config.bulletStyle;
+    defaultEmitter.shotDamage = std::max(1, config.shotDamage);
+    defaultEmitter.enabled = true;
+    addShotEmitter(defaultEmitter);
+
+    (void)disableTypeBehavior;
 }
 
 Enemy::CombatConfig Enemy::getCombatConfig() const {
     CombatConfig config;
-    config.hitpoints = mHitpoints;
-    config.moveSpeedY = getVelocity().y;
-    config.waveInterval = mWaveInterval;
-    config.shotsPerBurst = mShotsPerBurst;
-    config.burstInterval = mBurstInterval;
-    config.bulletSpeed = mBulletSpeed;
-    config.attackPattern = mAttackPattern;
-    config.bulletStyle = mBulletStyle;
-    config.shotDamage = mShotDamage;
+    config.hitpoints = mModelConfig.hitpoints;
+    config.moveSpeedY = mModelConfig.moveSpeedY;
+    if (!mShotEmitters.empty()) {
+        const ShotEmitterConfig& emitter = mShotEmitters.front().config;
+        config.waveInterval = emitter.waveInterval;
+        config.shotsPerBurst = emitter.shotsPerBurst;
+        config.burstInterval = emitter.burstInterval;
+        config.bulletSpeed = emitter.bulletSpeed;
+        config.attackPattern = emitter.pattern;
+        config.bulletStyle = emitter.bulletStyle;
+        config.shotDamage = emitter.shotDamage;
+    }
     return config;
 }
 
 void Enemy::setAttackPattern(AttackPattern pattern) {
-    mAttackPattern = pattern;
+    if (mShotEmitters.empty()) {
+        ShotEmitterConfig defaultEmitter;
+        defaultEmitter.pattern = pattern;
+        addShotEmitter(defaultEmitter);
+    }
+    mShotEmitters.front().config.pattern = pattern;
 }
 
 void Enemy::setBulletStyle(Bullet::Style style) {
-    mBulletStyle = style;
+    if (mShotEmitters.empty()) {
+        ShotEmitterConfig defaultEmitter;
+        defaultEmitter.bulletStyle = style;
+        addShotEmitter(defaultEmitter);
+    }
+    mShotEmitters.front().config.bulletStyle = style;
 }
 
 void Enemy::setShotDamage(int damage) {
-    mShotDamage = std::max(1, damage);
+    int clampedDamage = std::max(1, damage);
+    if (mShotEmitters.empty()) {
+        ShotEmitterConfig defaultEmitter;
+        defaultEmitter.shotDamage = clampedDamage;
+        addShotEmitter(defaultEmitter);
+    }
+    mShotEmitters.front().config.shotDamage = clampedDamage;
+}
+
+void Enemy::clearShotEmitters() {
+    mShotEmitters.clear();
+}
+
+void Enemy::addShotEmitter(const ShotEmitterConfig& config) {
+    ShotEmitterRuntime runtime;
+    runtime.config = config;
+    runtime.config.name = runtime.config.name.empty() ? "emitter" : runtime.config.name;
+    runtime.config.waveInterval = sf::seconds(std::max(0.05f, runtime.config.waveInterval.asSeconds()));
+    runtime.config.shotsPerBurst = std::max(1, runtime.config.shotsPerBurst);
+    runtime.config.burstInterval = sf::seconds(std::max(0.f, runtime.config.burstInterval.asSeconds()));
+    runtime.config.bulletSpeed = std::max(10.f, runtime.config.bulletSpeed);
+    runtime.config.shotDamage = std::max(1, runtime.config.shotDamage);
+    runtime.config.ringWays = std::max(1, runtime.config.ringWays);
+    runtime.fireTimer = sf::seconds(runtime.config.waveInterval.asSeconds() * 0.8f);
+    runtime.burstShotsLeft = 0;
+    runtime.phaseAngle = 0.f;
+    mShotEmitters.push_back(runtime);
+}
+
+std::size_t Enemy::getShotEmitterCount() const {
+    return mShotEmitters.size();
+}
+
+bool Enemy::setShotEmitterEnabled(const std::string& name, bool enabled) {
+    bool changed = false;
+    for (auto& emitter : mShotEmitters) {
+        if (emitter.config.name != name) continue;
+        emitter.config.enabled = enabled;
+        emitter.burstShotsLeft = 0;
+        emitter.fireTimer = sf::Time::Zero;
+        changed = true;
+    }
+    return changed;
+}
+
+bool Enemy::setAllShotEmittersEnabled(bool enabled) {
+    if (mShotEmitters.empty()) return false;
+    for (auto& emitter : mShotEmitters) {
+        emitter.config.enabled = enabled;
+        emitter.burstShotsLeft = 0;
+        emitter.fireTimer = sf::Time::Zero;
+    }
+    return true;
 }
 
 void Enemy::setCustomAttackBehavior(const AttackBehavior& behavior) {
     mCustomAttackBehavior = behavior;
-    mUseTypeBehavior = false;
     mState = Hovering;
 }
 
@@ -451,9 +559,10 @@ void Enemy::setWaypointPath(const std::vector<sf::Vector2f>& waypoints, float sp
     mState = Hovering;
     mStateTimer = sf::Time::Zero;
     mCanAttack = true;
-    mHasAttacked = false;
-    mBurstShotsLeft = 0;
-    mFireTimer = sf::seconds(0.2f);
+    for (auto& emitter : mShotEmitters) {
+        emitter.burstShotsLeft = 0;
+        emitter.fireTimer = sf::seconds(0.2f);
+    }
 }
 
 void Enemy::setWaypointPathWithProfile(const std::vector<sf::Vector2f>& waypoints, const std::vector<float>& segmentSpeeds, const std::vector<float>& segmentHoldsSec, bool loop, bool easeInOut, bool useCurve, float curveTension) {
@@ -483,8 +592,7 @@ void Enemy::clearWaypointPath() {
 
 void Enemy::setAutoRetreat(sf::Time attackDuration, float leaveSpeed, bool enabled) {
     mAutoRetreatEnabled = enabled;
-    mAttackDuration = (attackDuration > sf::Time::Zero) ? attackDuration : sf::seconds(8.0f);
-    mStateMachineConfig.attackDuration = mAttackDuration;
+    mStateMachineConfig.attackDuration = (attackDuration > sf::Time::Zero) ? attackDuration : sf::seconds(8.0f);
     mRetreatSpeed = std::max(60.f, leaveSpeed);
     mStateMachineConfig.retreatSpeedY = mRetreatSpeed;
     mStateMachineConfig.enableRetreat = enabled;
@@ -504,8 +612,10 @@ void Enemy::forceRetreat() {
     clearWaypointPath();
     mState = Leaving;
     mStateTimer = sf::Time::Zero;
-    mBurstShotsLeft = 0;
-    mFireTimer = sf::Time::Zero;
+    for (auto& emitter : mShotEmitters) {
+        emitter.burstShotsLeft = 0;
+        emitter.fireTimer = sf::Time::Zero;
+    }
     setVelocity(0.f, std::max(120.f, mRetreatSpeed));
 }
 
@@ -514,7 +624,10 @@ void Enemy::forceAttackState() {
     mStateTimer = sf::Time::Zero;
     mRetreatTriggered = false;
     mCanAttack = true;
-    mBurstShotsLeft = 0;
+    for (auto& emitter : mShotEmitters) {
+        emitter.burstShotsLeft = 0;
+        emitter.fireTimer = sf::Time::Zero;
+    }
     if (mStateMachineConfig.stopDuringAttack && !mUseWaypointPath) {
         setVelocity(0.f, 0.f);
     }
@@ -538,7 +651,6 @@ void Enemy::setStateMachineConfig(const StateMachineConfig& config) {
     }
     mStateMachineConfig.retreatSpeedY = std::max(60.f, mStateMachineConfig.retreatSpeedY);
 
-    mAttackDuration = mStateMachineConfig.attackDuration;
     mRetreatSpeed = mStateMachineConfig.retreatSpeedY;
     mAutoRetreatEnabled = mStateMachineConfig.enableRetreat;
 }

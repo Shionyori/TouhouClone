@@ -22,6 +22,8 @@ void LevelManager::loadLevel(int levelNumber) {
     mPathTemplates.clear();
     mPathMotionProfiles.clear();
     mEnemyTemplates.clear();
+    mShotEmitterTemplates.clear();
+    mTemplatePulseEmitters.clear();
     mCurrentTime = sf::Time::Zero;
     mCurrentEventIndex = 0;
     
@@ -68,12 +70,35 @@ void LevelManager::update(sf::Time deltaTime) {
 
         while (emitter.fireTimer >= emitter.interval && emitter.elapsed <= emitter.duration) {
             if (emitter.kind == BarrageEmitter::Kind::Ring) {
-                mGame.fireRingPattern(emitter.origin, emitter.count, emitter.speed, emitter.angleDeg, emitter.style, emitter.damage, sf::seconds(std::max(0.f, emitter.bulletLifetimeSec)));
+                if (emitter.sourceTag.empty()) {
+                    mGame.fireRingPattern(emitter.origin, emitter.count, emitter.speed, emitter.angleDeg, emitter.style, emitter.damage, sf::seconds(std::max(0.f, emitter.bulletLifetimeSec)));
+                } else {
+                    mGame.fireRingPatternByTag(emitter.sourceTag, emitter.count, emitter.speed, emitter.angleDeg, emitter.style, emitter.damage, sf::seconds(std::max(0.f, emitter.bulletLifetimeSec)));
+                }
                 emitter.angleDeg += emitter.angleStepDeg;
             } else if (emitter.kind == BarrageEmitter::Kind::AimedFan) {
-                mGame.fireFanPattern(emitter.origin, mGame.getPlayerPosition(), emitter.count, emitter.spreadDeg, emitter.speed, emitter.style, emitter.damage, sf::seconds(std::max(0.f, emitter.bulletLifetimeSec)));
+                if (emitter.sourceTag.empty()) {
+                    mGame.fireFanPattern(emitter.origin, mGame.getPlayerPosition(), emitter.count, emitter.spreadDeg, emitter.speed, emitter.style, emitter.damage, sf::seconds(std::max(0.f, emitter.bulletLifetimeSec)));
+                } else {
+                    mGame.fireAimedFanPatternByTag(emitter.sourceTag, emitter.count, emitter.spreadDeg, emitter.speed, emitter.style, emitter.damage, sf::seconds(std::max(0.f, emitter.bulletLifetimeSec)));
+                }
             }
 
+            emitter.fireTimer -= emitter.interval;
+        }
+    }
+
+    for (auto& emitter : mTemplatePulseEmitters) {
+        emitter.elapsed += deltaTime;
+        emitter.fireTimer += deltaTime;
+
+        if (emitter.interval <= sf::Time::Zero) {
+            emitter.interval = sf::seconds(0.01f);
+        }
+
+        while (emitter.fireTimer >= emitter.interval && emitter.elapsed <= emitter.duration) {
+            mGame.fireEmitterBurstByTag(emitter.sourceTag, emitter.config, emitter.phaseAngleDeg);
+            emitter.phaseAngleDeg += emitter.config.rotationStepDegrees;
             emitter.fireTimer -= emitter.interval;
         }
     }
@@ -84,6 +109,13 @@ void LevelManager::update(sf::Time deltaTime) {
         }),
         mEmitters.end()
     );
+
+    mTemplatePulseEmitters.erase(
+        std::remove_if(mTemplatePulseEmitters.begin(), mTemplatePulseEmitters.end(), [](const TemplatePulseEmitter& emitter) {
+            return emitter.elapsed > emitter.duration;
+        }),
+        mTemplatePulseEmitters.end()
+    );
 }
 
 void LevelManager::reset() {
@@ -93,6 +125,8 @@ void LevelManager::reset() {
     mPathTemplates.clear();
     mPathMotionProfiles.clear();
     mEnemyTemplates.clear();
+    mShotEmitterTemplates.clear();
+    mTemplatePulseEmitters.clear();
     for (auto& event : mEvents) {
         event.executed = false;
     }
@@ -160,6 +194,8 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
         Enemy::AttackPattern pattern = Enemy::AttackPattern::Down;
         if (patternStr == "DOWN") pattern = Enemy::AttackPattern::Down;
         else if (patternStr == "AIMED") pattern = Enemy::AttackPattern::Aimed;
+        else if (patternStr == "FIXED_FAN") pattern = Enemy::AttackPattern::FixedFan;
+        else if (patternStr == "AIMED_FAN") pattern = Enemy::AttackPattern::AimedFan;
         else if (patternStr == "SPREAD3") pattern = Enemy::AttackPattern::Spread3;
         else if (patternStr == "SPIRAL4") pattern = Enemy::AttackPattern::Spiral4;
         else if (patternStr == "RING8") pattern = Enemy::AttackPattern::Ring8;
@@ -191,6 +227,17 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             return true;
         };
 
+        auto applyEnemyTemplate = [](Enemy* enemy, const EnemyTemplate& enemyTemplate) {
+            if (!enemy) return;
+
+            enemy->setModelConfig(enemyTemplate.modelConfig);
+            enemy->setStateMachineConfig(enemyTemplate.stateMachineConfig);
+            enemy->clearShotEmitters();
+            for (const auto& emitter : enemyTemplate.emitters) {
+                enemy->addShotEmitter(emitter);
+            }
+        };
+
         if (command == "SPAWN") {
             warn(lineNo, "SPAWN is deprecated, prefer ENEMY_DEFINE + ENEMY_SPAWN.");
             std::string typeStr;
@@ -204,6 +251,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "ENEMY_DEFINE") {
+            warn(lineNo, "ENEMY_DEFINE mixes model and barrage parameters; prefer ENEMY_MODEL_DEFINE + EMITTER_DEFINE + ENEMY_TEMPLATE_BIND_EMITTER.");
             std::string templateName;
             std::string typeStr;
             int hp = 1;
@@ -228,15 +276,8 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
             EnemyTemplate enemyTemplate;
             enemyTemplate.type = parseEnemyType(typeStr);
-            enemyTemplate.combatConfig.hitpoints = std::max(1, hp);
-            enemyTemplate.combatConfig.moveSpeedY = moveSpeedY;
-            enemyTemplate.combatConfig.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
-            enemyTemplate.combatConfig.shotsPerBurst = std::max(1, shotsPerBurst);
-            enemyTemplate.combatConfig.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
-            enemyTemplate.combatConfig.bulletSpeed = std::max(10.f, bulletSpeed);
-            enemyTemplate.combatConfig.attackPattern = parseAttackPattern(patternStr);
-            enemyTemplate.combatConfig.bulletStyle = parseBulletStyle(styleStr);
-            enemyTemplate.combatConfig.shotDamage = std::max(1, damage);
+            enemyTemplate.modelConfig.hitpoints = std::max(1, hp);
+            enemyTemplate.modelConfig.moveSpeedY = moveSpeedY;
 
             if (!(ss >> enterSec)) {
                 enterSec = 0.8f;
@@ -257,7 +298,84 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             enemyTemplate.stateMachineConfig.enableRetreat = (retreatEnabled != 0);
             enemyTemplate.stateMachineConfig.stopDuringAttack = (std::abs(moveSpeedY) < 0.0001f);
 
+            Enemy::ShotEmitterConfig defaultEmitter;
+            defaultEmitter.name = "default";
+            defaultEmitter.pattern = parseAttackPattern(patternStr);
+            defaultEmitter.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
+            defaultEmitter.shotsPerBurst = std::max(1, shotsPerBurst);
+            defaultEmitter.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
+            defaultEmitter.bulletSpeed = std::max(10.f, bulletSpeed);
+            defaultEmitter.bulletStyle = parseBulletStyle(styleStr);
+            defaultEmitter.shotDamage = std::max(1, damage);
+            defaultEmitter.enabled = true;
+            enemyTemplate.emitters.clear();
+            enemyTemplate.emitters.push_back(defaultEmitter);
+
             mEnemyTemplates[templateName] = enemyTemplate;
+        }
+        else if (command == "ENEMY_MODEL_DEFINE") {
+            std::string templateName;
+            std::string typeStr;
+            int hp = 1;
+            float moveSpeedY = 100.f;
+            float enterSec = 0.8f;
+            float attackSec = 6.0f;
+            float retreatSpeedY = 240.f;
+            int retreatEnabled = 1;
+
+            if (!parseRequiredString(templateName, "templateName") || !parseRequiredString(typeStr, "type") ||
+                !parseRequiredInt(hp, "hp") || !parseRequired(moveSpeedY, "moveSpeedY")) return;
+
+            if (!(ss >> enterSec)) {
+                enterSec = 0.8f;
+            }
+            if (!(ss >> attackSec)) {
+                attackSec = 6.0f;
+            }
+            if (!(ss >> retreatSpeedY)) {
+                retreatSpeedY = 240.f;
+            }
+            if (!(ss >> retreatEnabled)) {
+                retreatEnabled = 1;
+            }
+
+            EnemyTemplate enemyTemplate;
+            enemyTemplate.type = parseEnemyType(typeStr);
+            enemyTemplate.modelConfig.hitpoints = std::max(1, hp);
+            enemyTemplate.modelConfig.moveSpeedY = moveSpeedY;
+            enemyTemplate.stateMachineConfig.enterDuration = sf::seconds(std::max(0.f, enterSec));
+            enemyTemplate.stateMachineConfig.attackDuration = sf::seconds(std::max(0.01f, attackSec));
+            enemyTemplate.stateMachineConfig.retreatSpeedY = std::max(60.f, retreatSpeedY);
+            enemyTemplate.stateMachineConfig.enableRetreat = (retreatEnabled != 0);
+            enemyTemplate.stateMachineConfig.stopDuringAttack = (std::abs(moveSpeedY) < 0.0001f);
+            enemyTemplate.emitters.clear();
+
+            mEnemyTemplates[templateName] = enemyTemplate;
+        }
+        else if (command == "ENEMY_TEMPLATE_BIND_EMITTER") {
+            std::string templateName;
+            std::string emitterName;
+            int enabledInt = 1;
+            if (!parseRequiredString(templateName, "templateName") || !parseRequiredString(emitterName, "emitterName")) return;
+            if (!(ss >> enabledInt)) {
+                enabledInt = 1;
+            }
+
+            auto templateIt = mEnemyTemplates.find(templateName);
+            if (templateIt == mEnemyTemplates.end()) {
+                warn(lineNo, "ENEMY_TEMPLATE_BIND_EMITTER references undefined template: " + templateName);
+                return;
+            }
+
+            auto emitterIt = mShotEmitterTemplates.find(emitterName);
+            if (emitterIt == mShotEmitterTemplates.end()) {
+                warn(lineNo, "ENEMY_TEMPLATE_BIND_EMITTER references undefined emitter: " + emitterName);
+                return;
+            }
+
+            Enemy::ShotEmitterConfig config = emitterIt->second.config;
+            config.enabled = (enabledInt != 0);
+            templateIt->second.emitters.push_back(config);
         }
         else if (command == "ENEMY_SPAWN") {
             std::string templateName;
@@ -268,7 +386,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 tag.clear();
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, tag, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, applyEnemyTemplate, templateName, x, y, tag, lineNo, warn](Game& game) {
                 auto it = mEnemyTemplates.find(templateName);
                 if (it == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN references undefined template: " + templateName);
@@ -277,8 +395,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
                 Enemy* enemy = game.spawnEnemy(it->second.type, x, y);
                 if (enemy) {
-                    enemy->setCombatConfig(it->second.combatConfig, true);
-                    enemy->setStateMachineConfig(it->second.stateMachineConfig);
+                    applyEnemyTemplate(enemy, it->second);
                     if (!tag.empty()) {
                         enemy->setScriptTag(tag);
                     }
@@ -304,7 +421,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 return;
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, tag, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, applyEnemyTemplate, templateName, count, startX, startY, stepX, stepY, tag, lineNo, warn](Game& game) {
                 auto it = mEnemyTemplates.find(templateName);
                 if (it == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_LINE references undefined template: " + templateName);
@@ -316,8 +433,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                     float y = startY + stepY * static_cast<float>(i);
                     Enemy* enemy = game.spawnEnemy(it->second.type, x, y);
                     if (!enemy) continue;
-                    enemy->setCombatConfig(it->second.combatConfig, true);
-                    enemy->setStateMachineConfig(it->second.stateMachineConfig);
+                    applyEnemyTemplate(enemy, it->second);
                     if (!tag.empty()) {
                         enemy->setScriptTag(tag);
                     }
@@ -345,7 +461,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 tag.clear();
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, tag, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, applyEnemyTemplate, templateName, x, y, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, tag, lineNo, warn](Game& game) {
                 auto enemyIt = mEnemyTemplates.find(templateName);
                 if (enemyIt == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_PATH references undefined template: " + templateName);
@@ -360,8 +476,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
                 Enemy* enemy = game.spawnEnemy(enemyIt->second.type, x, y);
                 if (enemy) {
-                    enemy->setCombatConfig(enemyIt->second.combatConfig, true);
-                    enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+                    applyEnemyTemplate(enemy, enemyIt->second);
                     if (!tag.empty()) {
                         enemy->setScriptTag(tag);
                     }
@@ -403,7 +518,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 return;
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, count, startX, startY, stepX, stepY, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, tag, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, applyEnemyTemplate, templateName, count, startX, startY, stepX, stepY, pathSpeed, loopFlag, holdSec, easeFlag, pathName, curveTension, tag, lineNo, warn](Game& game) {
                 auto enemyIt = mEnemyTemplates.find(templateName);
                 if (enemyIt == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_PATH_LINE references undefined template: " + templateName);
@@ -424,8 +539,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                     Enemy* enemy = game.spawnEnemy(enemyIt->second.type, spawnPos.x, spawnPos.y);
                     if (!enemy) continue;
 
-                    enemy->setCombatConfig(enemyIt->second.combatConfig, true);
-                    enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+                    applyEnemyTemplate(enemy, enemyIt->second);
                     if (!tag.empty()) {
                         enemy->setScriptTag(tag);
                     }
@@ -630,6 +744,149 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
 
             mPathMotionProfiles[profileName] = profile;
         }
+        else if (command == "EMITTER_DEFINE") {
+            std::string emitterName;
+            std::string patternStr = "DOWN";
+            float waveIntervalSec = 1.2f;
+            int shotsPerBurst = 1;
+            float burstIntervalSec = 0.15f;
+            float bulletSpeed = 220.f;
+            std::string styleStr = "ORB";
+            int damage = 1;
+            float spreadDeg = 30.f;
+            float targetX = 300.f;
+            float targetY = 700.f;
+            int ringWays = 8;
+            float rotationStepDeg = 8.f;
+
+            if (!parseRequiredString(emitterName, "emitterName") || !parseRequiredString(patternStr, "attackPattern") ||
+                !parseRequired(waveIntervalSec, "waveIntervalSec") || !parseRequiredInt(shotsPerBurst, "shotsPerBurst") ||
+                !parseRequired(burstIntervalSec, "burstIntervalSec") || !parseRequired(bulletSpeed, "bulletSpeed") ||
+                !parseRequiredString(styleStr, "bulletStyle") || !parseRequiredInt(damage, "damage")) return;
+
+            if (!(ss >> spreadDeg)) {
+                spreadDeg = 30.f;
+            }
+            if (!(ss >> targetX)) {
+                targetX = 300.f;
+            }
+            if (!(ss >> targetY)) {
+                targetY = 700.f;
+            }
+            if (!(ss >> ringWays)) {
+                ringWays = 8;
+            }
+            if (!(ss >> rotationStepDeg)) {
+                rotationStepDeg = 8.f;
+            }
+
+            ShotEmitterTemplate emitterTemplate;
+            emitterTemplate.config.name = emitterName;
+            emitterTemplate.config.pattern = parseAttackPattern(patternStr);
+            emitterTemplate.config.waveInterval = sf::seconds(std::max(0.05f, waveIntervalSec));
+            emitterTemplate.config.shotsPerBurst = std::max(1, shotsPerBurst);
+            emitterTemplate.config.burstInterval = sf::seconds(std::max(0.f, burstIntervalSec));
+            emitterTemplate.config.bulletSpeed = std::max(10.f, bulletSpeed);
+            emitterTemplate.config.bulletStyle = parseBulletStyle(styleStr);
+            emitterTemplate.config.shotDamage = std::max(1, damage);
+            emitterTemplate.config.spreadDegrees = std::max(0.f, spreadDeg);
+            emitterTemplate.config.targetX = targetX;
+            emitterTemplate.config.targetY = targetY;
+            emitterTemplate.config.ringWays = std::max(1, ringWays);
+            emitterTemplate.config.rotationStepDegrees = rotationStepDeg;
+            emitterTemplate.config.enabled = true;
+
+            mShotEmitterTemplates[emitterName] = emitterTemplate;
+        }
+        else if (command == "ENEMY_BIND_EMITTER") {
+            std::string tag;
+            std::string emitterName;
+            int enabledInt = 1;
+            if (!parseRequiredString(tag, "tag") || !parseRequiredString(emitterName, "emitterName")) return;
+            if (!(ss >> enabledInt)) {
+                enabledInt = 1;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, tag, emitterName, enabledInt, lineNo, warn](Game& game) {
+                auto emitterIt = mShotEmitterTemplates.find(emitterName);
+                if (emitterIt == mShotEmitterTemplates.end()) {
+                    warn(lineNo, "ENEMY_BIND_EMITTER references undefined emitter template: " + emitterName);
+                    return;
+                }
+
+                Enemy::ShotEmitterConfig config = emitterIt->second.config;
+                config.enabled = (enabledInt != 0);
+                game.addShotEmitterByTag(tag, config);
+            }});
+        }
+        else if (command == "ENEMY_SET_EMITTER") {
+            std::string tag;
+            std::string emitterName;
+            int enabledInt = 1;
+            if (!parseRequiredString(tag, "tag") || !parseRequiredString(emitterName, "emitterName") || !parseRequiredInt(enabledInt, "enabled")) return;
+
+            mEvents.push_back({sf::seconds(time), [tag, emitterName, enabledInt](Game& game) {
+                game.setShotEmitterEnabledByTag(tag, emitterName, enabledInt != 0);
+            }});
+        }
+        else if (command == "ENEMY_SET_ALL_EMITTERS") {
+            std::string tag;
+            int enabledInt = 1;
+            if (!parseRequiredString(tag, "tag") || !parseRequiredInt(enabledInt, "enabled")) return;
+
+            mEvents.push_back({sf::seconds(time), [tag, enabledInt](Game& game) {
+                game.setAllShotEmittersEnabledByTag(tag, enabledInt != 0);
+            }});
+        }
+        else if (command == "ENEMY_FIRE_EMITTER") {
+            std::string tag;
+            std::string emitterName;
+            float phaseAngle = 0.f;
+            if (!parseRequiredString(tag, "tag") || !parseRequiredString(emitterName, "emitterName")) return;
+            if (!(ss >> phaseAngle)) {
+                phaseAngle = 0.f;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, tag, emitterName, phaseAngle, lineNo, warn](Game& game) {
+                auto emitterIt = mShotEmitterTemplates.find(emitterName);
+                if (emitterIt == mShotEmitterTemplates.end()) {
+                    warn(lineNo, "ENEMY_FIRE_EMITTER references undefined emitter template: " + emitterName);
+                    return;
+                }
+
+                game.fireEmitterBurstByTag(tag, emitterIt->second.config, phaseAngle);
+            }});
+        }
+        else if (command == "ENEMY_PULSE_EMITTER") {
+            std::string tag;
+            std::string emitterName;
+            float intervalSec = 0.3f;
+            float durationSec = 1.0f;
+            float phaseAngle = 0.f;
+            if (!parseRequiredString(tag, "tag") || !parseRequiredString(emitterName, "emitterName") ||
+                !parseRequired(intervalSec, "intervalSec") || !parseRequired(durationSec, "durationSec")) return;
+            if (!(ss >> phaseAngle)) {
+                phaseAngle = 0.f;
+            }
+
+            mEvents.push_back({sf::seconds(time), [this, tag, emitterName, intervalSec, durationSec, phaseAngle, lineNo, warn](Game&) {
+                auto emitterIt = mShotEmitterTemplates.find(emitterName);
+                if (emitterIt == mShotEmitterTemplates.end()) {
+                    warn(lineNo, "ENEMY_PULSE_EMITTER references undefined emitter template: " + emitterName);
+                    return;
+                }
+
+                TemplatePulseEmitter pulse;
+                pulse.sourceTag = tag;
+                pulse.config = emitterIt->second.config;
+                pulse.phaseAngleDeg = phaseAngle;
+                pulse.interval = sf::seconds(intervalSec > 0.f ? intervalSec : 0.25f);
+                pulse.duration = sf::seconds(durationSec > 0.f ? durationSec : 1.f);
+                pulse.elapsed = sf::Time::Zero;
+                pulse.fireTimer = pulse.interval;
+                mTemplatePulseEmitters.push_back(pulse);
+            }});
+        }
         else if (command == "ENEMY_SPAWN_PATH_PROFILE") {
             std::string templateName;
             float x = 0.f;
@@ -652,7 +909,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 tag.clear();
             }
 
-            mEvents.push_back({sf::seconds(time), [this, templateName, x, y, loopFlag, easeFlag, pathName, profileName, curveTension, tag, lineNo, warn](Game& game) {
+            mEvents.push_back({sf::seconds(time), [this, applyEnemyTemplate, templateName, x, y, loopFlag, easeFlag, pathName, profileName, curveTension, tag, lineNo, warn](Game& game) {
                 auto enemyIt = mEnemyTemplates.find(templateName);
                 if (enemyIt == mEnemyTemplates.end()) {
                     warn(lineNo, "ENEMY_SPAWN_PATH_PROFILE references undefined template: " + templateName);
@@ -674,8 +931,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 Enemy* enemy = game.spawnEnemy(enemyIt->second.type, x, y);
                 if (!enemy) return;
 
-                enemy->setCombatConfig(enemyIt->second.combatConfig, true);
-                enemy->setStateMachineConfig(enemyIt->second.stateMachineConfig);
+                applyEnemyTemplate(enemy, enemyIt->second);
                 if (!tag.empty()) {
                     enemy->setScriptTag(tag);
                 }
@@ -758,6 +1014,164 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
                 bool useEase = (easeFlag == 1);
                 bool useCurve = (easeFlag == 2);
                 game.switchEnemiesPathProfileByTag(tag, pathIt->second, profileIt->second.segmentSpeeds, profileIt->second.segmentHoldsSec, loopFlag != 0, useEase, useCurve, curveTension);
+            }});
+        }
+        else if (command == "ENEMY_BARRAGE_FAN") {
+            warn(lineNo, "ENEMY_BARRAGE_FAN is deprecated, prefer ENEMY_FIRE_EMITTER with EMITTER_DEFINE template.");
+            std::string tag;
+            float targetX = 0.f;
+            float targetY = 0.f;
+            int count = 0;
+            float spreadDeg = 0.f;
+            float speed = 0.f;
+            std::string styleStr = "ORB";
+            int damage = 1;
+            float lifetimeSec = 0.f;
+
+            if (!parseRequiredString(tag, "tag") || !parseRequired(targetX, "targetX") || !parseRequired(targetY, "targetY") ||
+                !parseRequiredInt(count, "count") || !parseRequired(spreadDeg, "spreadDeg") || !parseRequired(speed, "speed") ||
+                !parseRequiredString(styleStr, "style")) return;
+            if (!(ss >> damage)) {
+                damage = 1;
+            }
+            if (!(ss >> lifetimeSec)) {
+                lifetimeSec = 0.f;
+            }
+
+            Bullet::Style style = parseBulletStyle(styleStr);
+            mEvents.push_back({sf::seconds(time), [tag, targetX, targetY, count, spreadDeg, speed, style, damage, lifetimeSec](Game& game) {
+                game.fireFanPatternByTag(tag, sf::Vector2f(targetX, targetY), count, spreadDeg, speed, style, damage, sf::seconds(std::max(0.f, lifetimeSec)));
+            }});
+        }
+        else if (command == "ENEMY_BARRAGE_AIMED_FAN") {
+            warn(lineNo, "ENEMY_BARRAGE_AIMED_FAN is deprecated, prefer ENEMY_FIRE_EMITTER with EMITTER_DEFINE template.");
+            std::string tag;
+            int count = 0;
+            float spreadDeg = 0.f;
+            float speed = 0.f;
+            std::string styleStr = "ORB";
+            int damage = 1;
+            float lifetimeSec = 0.f;
+
+            if (!parseRequiredString(tag, "tag") || !parseRequiredInt(count, "count") || !parseRequired(spreadDeg, "spreadDeg") ||
+                !parseRequired(speed, "speed") || !parseRequiredString(styleStr, "style")) return;
+            if (!(ss >> damage)) {
+                damage = 1;
+            }
+            if (!(ss >> lifetimeSec)) {
+                lifetimeSec = 0.f;
+            }
+
+            Bullet::Style style = parseBulletStyle(styleStr);
+            mEvents.push_back({sf::seconds(time), [tag, count, spreadDeg, speed, style, damage, lifetimeSec](Game& game) {
+                game.fireAimedFanPatternByTag(tag, count, spreadDeg, speed, style, damage, sf::seconds(std::max(0.f, lifetimeSec)));
+            }});
+        }
+        else if (command == "ENEMY_BARRAGE_RING") {
+            warn(lineNo, "ENEMY_BARRAGE_RING is deprecated, prefer ENEMY_FIRE_EMITTER with EMITTER_DEFINE template.");
+            std::string tag;
+            int count = 0;
+            float speed = 0.f;
+            float baseAngle = 0.f;
+            std::string styleStr = "RING";
+            int damage = 1;
+            float lifetimeSec = 0.f;
+
+            if (!parseRequiredString(tag, "tag") || !parseRequiredInt(count, "count") || !parseRequired(speed, "speed") ||
+                !parseRequired(baseAngle, "baseAngleDeg") || !parseRequiredString(styleStr, "style")) return;
+            if (!(ss >> damage)) {
+                damage = 1;
+            }
+            if (!(ss >> lifetimeSec)) {
+                lifetimeSec = 0.f;
+            }
+
+            Bullet::Style style = parseBulletStyle(styleStr);
+            mEvents.push_back({sf::seconds(time), [tag, count, speed, baseAngle, style, damage, lifetimeSec](Game& game) {
+                game.fireRingPatternByTag(tag, count, speed, baseAngle, style, damage, sf::seconds(std::max(0.f, lifetimeSec)));
+            }});
+        }
+        else if (command == "ENEMY_EMITTER_RING") {
+            warn(lineNo, "ENEMY_EMITTER_RING is deprecated, prefer ENEMY_PULSE_EMITTER with EMITTER_DEFINE template.");
+            std::string tag;
+            int count = 0;
+            float speed = 0.f;
+            float baseAngle = 0.f;
+            float angleStep = 0.f;
+            float intervalSec = 0.f;
+            float durationSec = 0.f;
+            std::string styleStr = "RING";
+            int damage = 1;
+            float lifetimeSec = 0.f;
+
+            if (!parseRequiredString(tag, "tag") || !parseRequiredInt(count, "count") || !parseRequired(speed, "speed") ||
+                !parseRequired(baseAngle, "baseAngleDeg") || !parseRequired(angleStep, "angleStepDeg") ||
+                !parseRequired(intervalSec, "intervalSec") || !parseRequired(durationSec, "durationSec") ||
+                !parseRequiredString(styleStr, "style")) return;
+            if (!(ss >> damage)) {
+                damage = 1;
+            }
+            if (!(ss >> lifetimeSec)) {
+                lifetimeSec = 0.f;
+            }
+
+            Bullet::Style style = parseBulletStyle(styleStr);
+            mEvents.push_back({sf::seconds(time), [this, tag, count, speed, baseAngle, angleStep, intervalSec, durationSec, style, damage, lifetimeSec](Game&) {
+                BarrageEmitter emitter;
+                emitter.kind = BarrageEmitter::Kind::Ring;
+                emitter.sourceTag = tag;
+                emitter.count = count;
+                emitter.speed = speed;
+                emitter.angleDeg = baseAngle;
+                emitter.angleStepDeg = angleStep;
+                emitter.style = style;
+                emitter.damage = damage;
+                emitter.bulletLifetimeSec = std::max(0.f, lifetimeSec);
+                emitter.interval = sf::seconds(intervalSec > 0.f ? intervalSec : 0.2f);
+                emitter.duration = sf::seconds(durationSec > 0.f ? durationSec : 1.f);
+                emitter.elapsed = sf::Time::Zero;
+                emitter.fireTimer = emitter.interval;
+                mEmitters.push_back(emitter);
+            }});
+        }
+        else if (command == "ENEMY_EMITTER_AIMED_FAN") {
+            warn(lineNo, "ENEMY_EMITTER_AIMED_FAN is deprecated, prefer ENEMY_PULSE_EMITTER with EMITTER_DEFINE template.");
+            std::string tag;
+            int count = 0;
+            float spreadDeg = 0.f;
+            float speed = 0.f;
+            float intervalSec = 0.f;
+            float durationSec = 0.f;
+            std::string styleStr = "ORB";
+            int damage = 1;
+            float lifetimeSec = 0.f;
+
+            if (!parseRequiredString(tag, "tag") || !parseRequiredInt(count, "count") || !parseRequired(spreadDeg, "spreadDeg") ||
+                !parseRequired(speed, "speed") || !parseRequired(intervalSec, "intervalSec") || !parseRequired(durationSec, "durationSec") ||
+                !parseRequiredString(styleStr, "style")) return;
+            if (!(ss >> damage)) {
+                damage = 1;
+            }
+            if (!(ss >> lifetimeSec)) {
+                lifetimeSec = 0.f;
+            }
+
+            Bullet::Style style = parseBulletStyle(styleStr);
+            mEvents.push_back({sf::seconds(time), [this, tag, count, spreadDeg, speed, intervalSec, durationSec, style, damage, lifetimeSec](Game&) {
+                BarrageEmitter emitter;
+                emitter.kind = BarrageEmitter::Kind::AimedFan;
+                emitter.sourceTag = tag;
+                emitter.count = count;
+                emitter.spreadDeg = spreadDeg;
+                emitter.speed = speed;
+                emitter.style = style;
+                emitter.damage = damage;
+                emitter.bulletLifetimeSec = std::max(0.f, lifetimeSec);
+                emitter.interval = sf::seconds(intervalSec > 0.f ? intervalSec : 0.25f);
+                emitter.duration = sf::seconds(durationSec > 0.f ? durationSec : 1.f);
+                emitter.elapsed = sf::Time::Zero;
+                emitter.fireTimer = emitter.interval;
+                mEmitters.push_back(emitter);
             }});
         }
         else if (command == "SPAWN_CUSTOM_PATH_PROFILE") {
@@ -1049,6 +1463,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }
         }
         else if (command == "BARRAGE_FAN") {
+            warn(lineNo, "BARRAGE_FAN spawns bullets without enemy source, prefer ENEMY_BARRAGE_FAN.");
             float x = 0.f;
             float y = 0.f;
             float targetX = 0.f;
@@ -1073,6 +1488,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "BARRAGE_AIMED_FAN") {
+            warn(lineNo, "BARRAGE_AIMED_FAN spawns bullets without enemy source, prefer ENEMY_BARRAGE_AIMED_FAN.");
             float x = 0.f;
             float y = 0.f;
             int count = 0;
@@ -1095,6 +1511,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "BARRAGE_RING") {
+            warn(lineNo, "BARRAGE_RING spawns bullets without enemy source, prefer ENEMY_BARRAGE_RING.");
             float x = 0.f;
             float y = 0.f;
             int count = 0;
@@ -1117,6 +1534,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "EMITTER_RING") {
+            warn(lineNo, "EMITTER_RING spawns bullets without enemy source, prefer ENEMY_EMITTER_RING.");
             float x = 0.f;
             float y = 0.f;
             int count = 0;
@@ -1156,6 +1574,7 @@ void LevelManager::loadLevelFromFile(const std::string& filename) {
             }});
         }
         else if (command == "EMITTER_AIMED_FAN") {
+            warn(lineNo, "EMITTER_AIMED_FAN spawns bullets without enemy source, prefer ENEMY_EMITTER_AIMED_FAN.");
             float x = 0.f;
             float y = 0.f;
             int count = 0;
